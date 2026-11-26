@@ -6,8 +6,8 @@
 
 | Rol | Integrante |
 |-----|------------|
-| Scrum Master | _(por decidir)_ |
-| Equipo de desarrollo | _(todos los integrantes)_ |
+| Scrum Master | Aldán |
+| Equipo de desarrollo | Martín, Aldán, Paulo |
 
 ## 1. Product Backlog
 
