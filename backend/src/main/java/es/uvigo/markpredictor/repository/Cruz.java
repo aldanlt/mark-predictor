@@ -12,7 +12,7 @@ import java.util.Optional;
  *
  * Los servicios (lógica de negocio) solo usan estos métodos: no saben nada de SQL ni de MySQL.
  */
-public interface Repository<T, ID> {
+public interface Cruz<T, ID> {
 
     /** Registrar una nueva entidad. */
     T save(T entity);

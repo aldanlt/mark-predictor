@@ -13,7 +13,7 @@ import java.util.Optional;
  * así el CRUD no se repite cuatro veces.
  */
 @Transactional
-public abstract class JpaRepositoryBase<T> implements Repository<T, Long> {
+public abstract class JpaRepositoryBase<T> implements Cruz<T, Long> {
 
     /** Objeto de JPA que habla con la base de datos. */
     @PersistenceContext

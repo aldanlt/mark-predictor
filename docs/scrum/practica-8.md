@@ -6,7 +6,7 @@
 
 | Rol | Integrante |
 |-----|------------|
-| Scrum Master | _(por decidir)_ |
+| Scrum Master |Palo |
 | Equipo de desarrollo | _(todos los integrantes)_ |
 
 ## 1. Product Backlog
