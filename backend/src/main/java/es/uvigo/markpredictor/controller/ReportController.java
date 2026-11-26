@@ -31,8 +31,10 @@ public class ReportController {
                                            @RequestParam(required = false) String format,
                                            @RequestParam(defaultValue = "false") boolean statistics,
                                            @RequestParam(defaultValue = "false") boolean predictions,
-                                           @RequestParam(defaultValue = "false") boolean summary) {
-        GeneratedReport report = reportFacade.generateReport(studentId, format, statistics, predictions, summary);
+                                           @RequestParam(defaultValue = "false") boolean summary,
+                                           @RequestParam(defaultValue = "false") boolean risk) {
+        GeneratedReport report = reportFacade.generateReport(studentId, format, statistics, predictions,
+                summary, risk);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(report.contentType()))
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + report.fileName() + "\"")

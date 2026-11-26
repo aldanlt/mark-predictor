@@ -4,5 +4,6 @@ package es.uvigo.markpredictor.model;
 public enum EventType {
     MATRICULA_REGISTRADA,
     CALIFICACION_REGISTRADA,
-    CALIFICACION_MODIFICADA
+    CALIFICACION_MODIFICADA,
+    MATRICULA_ELIMINADA
 }

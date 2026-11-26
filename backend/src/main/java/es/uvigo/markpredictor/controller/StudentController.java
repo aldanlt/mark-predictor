@@ -3,11 +3,13 @@ package es.uvigo.markpredictor.controller;
 import es.uvigo.markpredictor.client.PredictionResult;
 import es.uvigo.markpredictor.dto.EnrollmentPrediction;
 import es.uvigo.markpredictor.dto.StudentRequest;
+import es.uvigo.markpredictor.dto.StudentSummary;
 import es.uvigo.markpredictor.model.Enrollment;
 import es.uvigo.markpredictor.model.Student;
 import es.uvigo.markpredictor.service.EnrollmentService;
 import es.uvigo.markpredictor.service.PredictionService;
 import es.uvigo.markpredictor.service.StudentService;
+import es.uvigo.markpredictor.service.StudentSummaryFacade;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,12 +31,20 @@ public class StudentController {
     private final StudentService studentService;
     private final EnrollmentService enrollmentService;
     private final PredictionService predictionService;
+    private final StudentSummaryFacade summaryFacade;
 
     public StudentController(StudentService studentService, EnrollmentService enrollmentService,
-                             PredictionService predictionService) {
+                             PredictionService predictionService, StudentSummaryFacade summaryFacade) {
         this.studentService = studentService;
         this.enrollmentService = enrollmentService;
         this.predictionService = predictionService;
+        this.summaryFacade = summaryFacade;
+    }
+
+    /** Resumen del estudiante en una sola llamada (patrón Facade). */
+    @GetMapping("/{id}/summary")
+    public StudentSummary summary(@PathVariable Long id) {
+        return summaryFacade.summary(id);
     }
 
     @GetMapping

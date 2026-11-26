@@ -58,3 +58,13 @@ def test_csv_con_extras():
     assert "Estadísticas académicas" in texto
     assert "average_grade,4.85" in texto
     assert "subject,academic_year,strategy,predicted_score" in texto
+
+
+# --- Ejemplo de examen: formato HTML ---
+
+def test_html():
+    respuesta = client.post("/reports/html", json=DATOS)
+    assert respuesta.status_code == 200
+    assert "text/html" in respuesta.headers["content-type"]
+    assert "<h1>Informe de Ana</h1>" in respuesta.text
+    assert "<td>Algoritmos</td>" in respuesta.text

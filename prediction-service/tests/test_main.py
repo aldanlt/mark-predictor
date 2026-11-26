@@ -70,3 +70,17 @@ def test_todas_las_estrategias_cumplen_el_contrato():
     for estrategia in ESTRATEGIAS.values():
         assert hasattr(estrategia, "calcular")
     assert isinstance(ESTRATEGIAS["basica"], PrediccionBasica)
+
+
+# --- Ejemplos de examen ---
+
+def test_estrategia_por_asistencia():
+    datos = {"study_hours": 8, "attendance": 80, "previous_grade": 6, "strategy": "asistencia"}
+    assert client.post("/predict", json=datos).json()["score"] == 74   # 80*0.7 + 60*0.3
+
+
+def test_adaptador_modelo_regresion():
+    datos = {**DATOS, "strategy": "modelo"}
+    respuesta = client.post("/predict", json=datos).json()
+    assert respuesta["score"] == 82   # (8*0.15 + 100*0.03 + 10*0.4) = 8.2 sobre 10 -> 82
+    assert respuesta["strategy"] == "modelo"

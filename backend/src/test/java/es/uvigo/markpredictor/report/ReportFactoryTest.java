@@ -28,6 +28,13 @@ class ReportFactoryTest {
     }
 
     @Test
+    void creaUnInformeHtml() {
+        AcademicReport report = factory.createReport("html", 1L, "Ana", enrollments);
+        assertInstanceOf(HtmlReport.class, report);
+        assertEquals("informe_estudiante_1.html", report.getFileName());
+    }
+
+    @Test
     void rechazaFormatosNoAdmitidos() {
         assertThrows(BadRequestException.class, () -> factory.createReport("pdf", 1L, "Ana", enrollments));
     }

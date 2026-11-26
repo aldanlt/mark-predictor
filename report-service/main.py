@@ -14,12 +14,15 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
 
+from informe_html import generar_html   # el fichero que nos dan
+
 app = FastAPI(title="Servicio de informes")
 
 TITULOS = {
     "statistics": "Estadísticas académicas",
     "predictions": "Predicciones (curso más reciente)",
     "summary": "Resumen de rendimiento",
+    "risk": "Riesgo de abandono",
 }
 
 
@@ -81,4 +84,6 @@ def generar_informe(formato: str, datos: DatosInforme):
         return Response(generar_csv(datos), media_type="text/csv; charset=utf-8")
     if formato == "json":
         return Response(generar_json(datos), media_type="application/json; charset=utf-8")
-    raise HTTPException(status_code=400, detail="Formato no admitido: usa csv o json")
+    if formato == "html":
+        return Response(generar_html(datos), media_type="text/html; charset=utf-8")
+    raise HTTPException(status_code=400, detail="Formato no admitido: usa csv, json o html")

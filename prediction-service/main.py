@@ -14,6 +14,8 @@ from abc import ABC, abstractmethod
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from modelo_externo import ModeloRegresion   # el fichero que nos dan
+
 app = FastAPI(title="Servicio de predicciones")
 
 COEFICIENTES = {"FACIL": 1.2, "MEDIA": 1.0, "DIFICIL": 0.8}
@@ -82,6 +84,33 @@ class PrediccionPorHistorial(EstrategiaPrediccion):
         return resultado
 
 
+def prediccion_por_asistencia(asistencia, nota_previa):
+    """Nota esperada (0-100): 70 % asistencia y 30 % nota previa."""
+    return asistencia * 0.7 + nota_previa * 10 * 0.3
+
+
+class PrediccionPorAsistencia(EstrategiaPrediccion):
+    """Estrategia 4: usa la función que nos han dado."""
+
+    def calcular(self, datos):
+        base = round(prediccion_por_asistencia(datos.attendance, datos.previous_grade), 2)
+        return {"base": base, "coefficient": 1.0, "score": limitar(base)}
+
+
+class AdaptadorModeloRegresion(EstrategiaPrediccion):
+    """PATRÓN ADAPTER: ModeloRegresion tiene otra interfaz (predict, lista, nota sobre 10).
+    El adaptador la convierte en una estrategia más (calcular, DatosPrediccion, dict sobre 100)."""
+
+    def __init__(self):
+        self.modelo = ModeloRegresion()   # la clase adaptada, sin tocarla
+
+    def calcular(self, datos):
+        x = [datos.study_hours, datos.attendance, datos.previous_grade]   # 1. traducir la entrada
+        nota_sobre_10 = self.modelo.predict(x)                            # 2. llamar a la clase dada
+        base = round(nota_sobre_10 * 10, 2)                               # 3. traducir la salida (0-10 -> 0-100)
+        return {"base": base, "coefficient": 1.0, "score": limitar(base)}
+
+
 # ---------------------------------------------------------------------
 #  Selector de estrategias (separado de los algoritmos)
 #  Para añadir una estrategia nueva basta con crear su clase y añadirla aquí.
@@ -91,6 +120,8 @@ ESTRATEGIAS = {
     "basica": PrediccionBasica(),
     "dificultad": PrediccionPorDificultad(),
     "historial": PrediccionPorHistorial(),
+    "asistencia": PrediccionPorAsistencia(),
+    "modelo": AdaptadorModeloRegresion(),
 }
 ESTRATEGIA_POR_DEFECTO = "dificultad"
 

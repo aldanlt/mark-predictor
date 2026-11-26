@@ -9,13 +9,15 @@ const API = '/api';
 const DIFICULTADES = { FACIL: 'Fácil', MEDIA: 'Media', DIFICIL: 'Difícil' };
 
 // P8 · HU-02: estrategias de predicción que ofrece el microservicio Python
-const ESTRATEGIAS = { basica: 'Básica (solo horas)', dificultad: 'Ajustada por dificultad', historial: 'Historial académico' };
+const ESTRATEGIAS = { basica: 'Básica (solo horas)', dificultad: 'Ajustada por dificultad', historial: 'Historial académico',
+    asistencia: 'Por asistencia', modelo: 'Modelo externo' };
 
 // P8 · HU-03: tipos de evento de las notificaciones
 const EVENTOS = {
     MATRICULA_REGISTRADA: 'Nueva matrícula',
     CALIFICACION_REGISTRADA: 'Nota registrada',
     CALIFICACION_MODIFICADA: 'Nota modificada',
+    MATRICULA_ELIMINADA: 'Matrícula eliminada',
 };
 
 // Datos cargados del backend (se recargan después de cada cambio)
@@ -561,7 +563,8 @@ document.getElementById('form-informe').addEventListener('submit', (evento) => {
     // P8 · HU-04: cada casilla activa un decorador en el backend
     const opciones = `&statistics=${form.elements.statistics.checked}`
         + `&predictions=${form.elements.predictions.checked}`
-        + `&summary=${form.elements.summary.checked}`;
+        + `&summary=${form.elements.summary.checked}`
+        + `&risk=${form.elements.risk.checked}`;
 
     intentar(async () => {
         const respuesta = await fetch(`${API}/reports/students/${estudianteId}?format=${formato}${opciones}`);

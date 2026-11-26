@@ -24,8 +24,10 @@ public class ReportFactory {
                 return new CsvReport(studentId, studentName, enrollments);
             case "json":
                 return new JsonReport(studentId, studentName, enrollments);
+            case "html":
+                return new HtmlReport(studentId, studentName, enrollments);
             default:
-                throw new BadRequestException("Formato '" + format + "' no admitido. Usa csv o json");
+                throw new BadRequestException("Formato '" + format + "' no admitido. Usa csv, json o html");
         }
     }
 }

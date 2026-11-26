@@ -37,11 +37,12 @@ public class AcademicReportFacade {
 
     /** Informe básico, sin información adicional. */
     public GeneratedReport generateReport(Long studentId, String format) {
-        return generateReport(studentId, format, false, false, false);
+        return generateReport(studentId, format, false, false, false, false);
     }
 
     public GeneratedReport generateReport(Long studentId, String format,
-                                          boolean statistics, boolean predictions, boolean summary) {
+                                          boolean statistics, boolean predictions, boolean summary,
+                                          boolean risk) {
         // 1. Datos del estudiante (lanza 404 si no existe)
         Student student = studentService.findById(studentId);
 
@@ -64,6 +65,9 @@ public class AcademicReportFacade {
         }
         if (summary) {
             report = new SummaryDecorator(report);
+        }
+        if (risk) {
+            report = new RiskDecorator(report);
         }
 
         // 7. El adaptador se comunica con el microservicio Python

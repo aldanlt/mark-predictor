@@ -45,7 +45,7 @@ public class PredictionClient {
             return restTemplate.postForObject(url, body, PredictionResult.class);
         } catch (HttpClientErrorException e) {
             // El servicio responde 400, por ejemplo con una estrategia que no existe
-            throw new BadRequestException("Estrategia de predicción no válida: usa basica, dificultad o historial");
+            throw new BadRequestException("Estrategia de predicción no válida: usa basica, dificultad, historial, asistencia o modelo");
         } catch (RestClientException e) {
             throw new ServiceUnavailableException("El servicio de predicciones no está disponible");
         }

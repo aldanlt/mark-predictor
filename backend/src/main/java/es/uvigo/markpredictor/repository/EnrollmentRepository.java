@@ -35,6 +35,12 @@ public class EnrollmentRepository extends JpaRepositoryBase<Enrollment> {
         return count("SELECT COUNT(e) FROM Enrollment e WHERE e.subject.id = :a", subjectId) > 0;
     }
 
+    /** ¿Cuántas asignaturas tiene el estudiante en ese curso? */
+    public long countByStudentAndCourse(Long studentId, Long courseId) {
+        return count("SELECT COUNT(e) FROM Enrollment e WHERE e.student.id = :a AND e.course.id = :b",
+                studentId, courseId);
+    }
+
     /** Ejecuta una consulta COUNT con parámetros :a, :b, :c... en orden. */
     private long count(String query, Long... values) {
         var typedQuery = entityManager.createQuery(query, Long.class);

@@ -1,5 +1,7 @@
 package es.uvigo.markpredictor.report;
 
+import es.uvigo.markpredictor.config.ReglasAcademicas;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -24,7 +26,7 @@ public class StatisticsDecorator extends ReportDecorator {
             if (e.grade() == null) {
                 continue;   // solo cuentan las matrículas con nota
             }
-            if (e.grade() >= 5) {
+            if (e.grade() >= ReglasAcademicas.getInstance().getNotaAprobado()) {
                 passed++;
             } else {
                 failed++;

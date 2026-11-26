@@ -1,5 +1,6 @@
 package es.uvigo.markpredictor.service;
 
+import es.uvigo.markpredictor.config.ReglasAcademicas;
 import es.uvigo.markpredictor.dto.EnrollmentRequest;
 import es.uvigo.markpredictor.event.AcademicEvent;
 import es.uvigo.markpredictor.event.AcademicEventPublisher;
@@ -67,6 +68,10 @@ public class EnrollmentService {
             throw new ConflictException(student.getName() + " ya está matriculado/a en " + subject.getName()
                     + " en el curso " + course.getName());
         }
+        int maximo = ReglasAcademicas.getInstance().getMaxAsignaturasPorCurso();
+        if (enrollmentRepository.countByStudentAndCourse(student.getId(), courseId) >= maximo) {
+            throw new BadRequestException("No se puede tener más de " + maximo + " asignaturas en un curso");
+        }
 
         Enrollment enrollment = new Enrollment();
         enrollment.setStudent(student);
@@ -113,6 +118,8 @@ public class EnrollmentService {
         Enrollment enrollment = findById(id);
         enrollment.getStudent().getEnrollments().remove(enrollment);
         enrollmentRepository.deleteById(id);
+        publish(EventType.MATRICULA_ELIMINADA, enrollment, "Matrícula eliminada en "
+                + enrollment.getSubject().getName() + " (" + enrollment.getCourse().getName() + ")");
     }
 
     public Enrollment findById(Long id) {
