@@ -1,9 +1,22 @@
 package es.uvigo.markpredictor.repository;
 
 import es.uvigo.markpredictor.model.Subject;
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Component;
 
-public interface SubjectRepository extends JpaRepository<Subject, Long> {
+import java.util.Optional;
 
-    boolean existsByName(String name);
+/** Repositorio de asignaturas. */
+@Component
+public class SubjectRepository extends JpaRepositoryBase<Subject> {
+
+    public SubjectRepository() {
+        super(Subject.class);
+    }
+
+    public Optional<Subject> findByName(String name) {
+        return entityManager.createQuery("SELECT s FROM Subject s WHERE s.name = :name", Subject.class)
+                .setParameter("name", name)
+                .getResultStream()
+                .findFirst();
+    }
 }

@@ -1,8 +1,10 @@
 from fastapi.testclient import TestClient
 
-from main import app, formula_base, limitar
+from main import ESTRATEGIAS, PrediccionBasica, app, formula_base, limitar
 
 client = TestClient(app)
+
+DATOS = {"study_hours": 8, "attendance": 100, "previous_grade": 10}   # base 70 con la fórmula original
 
 
 def test_formula_base():
@@ -14,17 +16,17 @@ def test_limitar_a_la_escala():
     assert limitar(-5) == 0
 
 
+# --- Estrategia por dificultad (la predeterminada, igual que en la P6/P7) ---
+
 def test_ejemplo_del_enunciado_coeficientes():
-    # 8 h, 100 % de asistencia y un 10 de nota previa dan una base de 70 puntos
-    datos = {"study_hours": 8, "attendance": 100, "previous_grade": 10}
-    assert client.post("/predict", json={**datos, "difficulty": "FACIL"}).json()["score"] == 84
-    assert client.post("/predict", json={**datos, "difficulty": "MEDIA"}).json()["score"] == 70
-    assert client.post("/predict", json={**datos, "difficulty": "DIFICIL"}).json()["score"] == 56
+    assert client.post("/predict", json={**DATOS, "difficulty": "FACIL"}).json()["score"] == 84
+    assert client.post("/predict", json={**DATOS, "difficulty": "MEDIA"}).json()["score"] == 70
+    assert client.post("/predict", json={**DATOS, "difficulty": "DIFICIL"}).json()["score"] == 56
 
 
-def test_prediccion_general_sin_dificultad():
-    respuesta = client.post("/predict", json={"study_hours": 10, "attendance": 80, "previous_grade": 6})
-    assert respuesta.json() == {"base": 59, "coefficient": 1.0, "score": 59}
+def test_sin_estrategia_se_usa_dificultad():
+    respuesta = client.post("/predict", json={**DATOS, "difficulty": "DIFICIL"}).json()
+    assert respuesta["strategy"] == "dificultad"
 
 
 def test_nunca_supera_100():
@@ -32,6 +34,39 @@ def test_nunca_supera_100():
     assert client.post("/predict", json=datos).json()["score"] == 100
 
 
+# --- Estrategia básica: solo horas ---
+
+def test_basica_solo_usa_las_horas():
+    respuesta = client.post("/predict", json={**DATOS, "difficulty": "DIFICIL", "strategy": "basica"}).json()
+    assert respuesta == {"base": 40.0, "coefficient": 1.0, "score": 40.0, "strategy": "basica"}  # 8/20 = 40 %
+
+
+# --- Estrategia por historial ---
+
+def test_historial_tiene_en_cuenta_las_notas():
+    datos = {**DATOS, "difficulty": "MEDIA", "strategy": "historial", "grades": [5, 7]}
+    # 0.6 * 70 + 0.4 * 60 = 66
+    assert client.post("/predict", json=datos).json()["score"] == 66
+
+
+def test_historial_sin_notas_no_falla():
+    datos = {**DATOS, "difficulty": "MEDIA", "strategy": "historial", "grades": []}
+    respuesta = client.post("/predict", json=datos)
+    assert respuesta.status_code == 200
+    assert respuesta.json()["score"] == 70
+
+
+# --- Errores ---
+
+def test_estrategia_inexistente():
+    assert client.post("/predict", json={**DATOS, "strategy": "magia"}).status_code == 400
+
+
 def test_dificultad_no_valida():
-    datos = {"study_hours": 1, "attendance": 1, "previous_grade": 1, "difficulty": "IMPOSIBLE"}
-    assert client.post("/predict", json=datos).status_code == 400
+    assert client.post("/predict", json={**DATOS, "difficulty": "IMPOSIBLE"}).status_code == 400
+
+
+def test_todas_las_estrategias_cumplen_el_contrato():
+    for estrategia in ESTRATEGIAS.values():
+        assert hasattr(estrategia, "calcular")
+    assert isinstance(ESTRATEGIAS["basica"], PrediccionBasica)

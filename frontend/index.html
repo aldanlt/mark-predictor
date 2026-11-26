@@ -15,6 +15,7 @@
         <button type="button" data-tab="cursos">Cursos</button>
         <button type="button" data-tab="matriculas">Matrículas</button>
         <button type="button" data-tab="informes">Informes</button>
+        <button type="button" data-tab="notificaciones">Notificaciones</button>
     </nav>
 </header>
 
@@ -23,8 +24,9 @@
     <section id="estudiantes" class="tab-panel active">
         <div class="grid">
             <article class="card">
-                <h2>Registrar estudiante</h2>
+                <h2 id="titulo-estudiante">Registrar estudiante</h2>
                 <form id="form-estudiante">
+                    <input type="hidden" name="id">
                     <label>Nombre
                         <input name="name" required placeholder="Ana García">
                     </label>
@@ -39,7 +41,7 @@
                             <input name="previousGrade" type="number" min="0" max="10" step="0.1" required>
                         </label>
                     </div>
-                    <fieldset>
+                    <fieldset id="estudiante-matricula">
                         <legend>Matrícula (opcional)</legend>
                         <label>Curso académico
                             <select name="courseId" id="estudiante-curso"></select>
@@ -47,7 +49,10 @@
                         <p class="hint">Asignaturas del curso y horas de estudio semanales:</p>
                         <div id="estudiante-asignaturas" class="subject-picker"></div>
                     </fieldset>
-                    <button type="submit" class="primary">Registrar estudiante</button>
+                    <div class="buttons">
+                        <button type="submit" class="primary">Guardar estudiante</button>
+                        <button type="button" id="cancelar-estudiante" class="secondary" hidden>Cancelar edición</button>
+                    </div>
                 </form>
             </article>
 
@@ -69,8 +74,9 @@
     <section id="asignaturas" class="tab-panel">
         <div class="grid">
             <article class="card">
-                <h2>Registrar asignatura</h2>
+                <h2 id="titulo-asignatura">Registrar asignatura</h2>
                 <form id="form-asignatura">
+                    <input type="hidden" name="id">
                     <label>Nombre
                         <input name="name" required placeholder="Algoritmos">
                     </label>
@@ -82,14 +88,17 @@
                             <option value="DIFICIL">Difícil</option>
                         </select>
                     </label>
-                    <button type="submit" class="primary">Registrar asignatura</button>
+                    <div class="buttons">
+                        <button type="submit" class="primary">Guardar asignatura</button>
+                        <button type="button" id="cancelar-asignatura" class="secondary" hidden>Cancelar edición</button>
+                    </div>
                 </form>
             </article>
 
             <article class="card">
                 <h2>Asignaturas registradas</h2>
                 <table>
-                    <thead><tr><th>Nombre</th><th>Dificultad</th></tr></thead>
+                    <thead><tr><th>Nombre</th><th>Dificultad</th><th></th></tr></thead>
                     <tbody id="tabla-asignaturas"></tbody>
                 </table>
             </article>
@@ -186,6 +195,14 @@
                         <select name="studentId" class="select-estudiante" required></select>
                     </label>
                     <fieldset>
+                        <legend>Información adicional</legend>
+                        <div class="check-list">
+                            <label class="inline"><input type="checkbox" name="statistics"> Estadísticas académicas</label>
+                            <label class="inline"><input type="checkbox" name="predictions"> Predicciones académicas</label>
+                            <label class="inline"><input type="checkbox" name="summary"> Resumen de rendimiento</label>
+                        </div>
+                    </fieldset>
+                    <fieldset>
                         <legend>Formato</legend>
                         <div class="radio-row">
                             <label class="inline"><input type="radio" name="format" value="csv" checked> CSV</label>
@@ -197,6 +214,25 @@
                 <p class="hint">El informe lo genera el microservicio Python de informes con el historial completo del estudiante.</p>
             </article>
         </div>
+    </section>
+
+    <!-- ============ NOTIFICACIONES (P8 · HU-03) ============ -->
+    <section id="notificaciones" class="tab-panel">
+        <article class="card">
+            <div class="card-header">
+                <h2>Notificaciones académicas</h2>
+                <button type="button" class="secondary small" onclick="intentar(pintarNotificaciones)">Actualizar</button>
+            </div>
+            <table>
+                <thead><tr><th>Fecha y hora</th><th>Tipo</th><th>Estudiante</th><th>Descripción</th></tr></thead>
+                <tbody id="tabla-notificaciones"></tbody>
+            </table>
+        </article>
+
+        <article class="card">
+            <h2>Historial de actividad</h2>
+            <ul id="lista-actividad" class="activity"></ul>
+        </article>
     </section>
 </main>
 

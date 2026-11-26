@@ -31,3 +31,30 @@ def test_json():
 
 def test_formato_no_admitido():
     assert client.post("/reports/pdf", json=DATOS).status_code == 400
+
+
+# --- P8: secciones extra añadidas por los decoradores ---
+
+EXTRAS = {
+    "statistics": {"total_enrollments": 3, "passed": 1, "failed": 1, "average_grade": 4.85},
+    "predictions": [{"subject": "Algoritmos", "academic_year": "2025/2026", "strategy": "dificultad",
+                     "predicted_score": 41.2}],
+}
+
+
+def test_informe_basico_sin_extras_no_cambia():
+    informe = json.loads(client.post("/reports/json", json=DATOS).text)
+    assert set(informe) == {"student", "records"}
+
+
+def test_json_con_extras():
+    informe = json.loads(client.post("/reports/json", json={**DATOS, "extras": EXTRAS}).text)
+    assert informe["statistics"]["passed"] == 1
+    assert informe["predictions"][0]["predicted_score"] == 41.2
+
+
+def test_csv_con_extras():
+    texto = client.post("/reports/csv", json={**DATOS, "extras": EXTRAS}).text
+    assert "Estadísticas académicas" in texto
+    assert "average_grade,4.85" in texto
+    assert "subject,academic_year,strategy,predicted_score" in texto

@@ -8,6 +8,16 @@ const API = '/api';
 
 const DIFICULTADES = { FACIL: 'Fácil', MEDIA: 'Media', DIFICIL: 'Difícil' };
 
+// P8 · HU-02: estrategias de predicción que ofrece el microservicio Python
+const ESTRATEGIAS = { basica: 'Básica (solo horas)', dificultad: 'Ajustada por dificultad', historial: 'Historial académico' };
+
+// P8 · HU-03: tipos de evento de las notificaciones
+const EVENTOS = {
+    MATRICULA_REGISTRADA: 'Nueva matrícula',
+    CALIFICACION_REGISTRADA: 'Nota registrada',
+    CALIFICACION_MODIFICADA: 'Nota modificada',
+};
+
 // Datos cargados del backend (se recargan después de cada cambio)
 let asignaturas = [];
 let cursos = [];
@@ -77,6 +87,11 @@ function fecha(iso) {
     return new Date(iso + 'T00:00:00').toLocaleDateString('es-ES');
 }
 
+/** Fecha y hora 2026-11-26T10:15:30 -> 26/11/2026, 10:15:30 */
+function fechaHora(iso) {
+    return new Date(iso).toLocaleString('es-ES');
+}
+
 function filaVacia(columnas, texto) {
     return `<tr><td colspan="${columnas}" class="empty">${texto}</td></tr>`;
 }
@@ -110,12 +125,21 @@ async function cargarTodo() {
     pintarCasillasEstudiante();
     pintarAsignaturasMatricula();
     await pintarHistorial();
+    await pintarNotificaciones();
 }
 
 function pintarAsignaturas() {
     document.getElementById('tabla-asignaturas').innerHTML = asignaturas.length
-        ? asignaturas.map((a) => `<tr><td>${esc(a.name)}</td><td>${etiqueta(a.difficulty)}</td></tr>`).join('')
-        : filaVacia(2, 'Todavía no hay asignaturas registradas');
+        ? asignaturas.map((a) => `
+            <tr>
+                <td>${esc(a.name)}</td>
+                <td>${etiqueta(a.difficulty)}</td>
+                <td class="actions">
+                    <button type="button" class="secondary small" onclick="editarAsignatura(${a.id})">Editar</button>
+                    <button type="button" class="danger small" onclick="eliminarAsignatura(${a.id})">Eliminar</button>
+                </td>
+            </tr>`).join('')
+        : filaVacia(3, 'Todavía no hay asignaturas registradas');
 
     // Casillas para elegir las asignaturas que se imparten en un curso
     document.getElementById('curso-asignaturas').innerHTML = asignaturas.length
@@ -148,8 +172,10 @@ function pintarEstudiantes() {
                 <td>${e.previousGrade}</td>
                 <td><div class="chips">${e.enrollments.map((m) =>
                     `<span class="chip">${esc(m.subject.name)} · ${esc(m.course.name)} · ${m.studyHours} h</span>`).join('')}</div></td>
-                <td class="actions">
+                <td class="actions stack">
                     <button type="button" class="secondary small" onclick="verPrediccion(${e.id})">Predicción</button>
+                    <button type="button" class="secondary small" onclick="editarEstudiante(${e.id})">Editar</button>
+                    <button type="button" class="danger small" onclick="eliminarEstudiante(${e.id})">Eliminar</button>
                 </td>
             </tr>`).join('')
         : filaVacia(5, 'Todavía no hay estudiantes registrados');
@@ -226,20 +252,68 @@ document.getElementById('form-estudiante').addEventListener('submit', (evento) =
         courseId: form.elements.courseId.value ? Number(form.elements.courseId.value) : null,
         subjects: seleccionadas,
     };
+    const id = form.elements.id.value;
 
     intentar(async () => {
-        await api('/students', 'POST', estudiante);
-        aviso(`Estudiante "${estudiante.name}" registrado`);
-        form.reset();
+        if (id) {
+            await api(`/students/${id}`, 'PUT', estudiante);       // modificar
+        } else {
+            await api('/students', 'POST', estudiante);            // registrar
+        }
+        aviso(`Estudiante "${estudiante.name}" guardado`);
+        limpiarFormEstudiante();
         await cargarTodo();
     });
 });
 
-function verPrediccion(estudianteId) {
+/** Rellena el formulario con los datos del estudiante para modificarlo. */
+function editarEstudiante(id) {
+    const estudiante = estudiantes.find((e) => e.id === id);
+    const form = document.getElementById('form-estudiante');
+    form.elements.id.value = estudiante.id;
+    form.elements.name.value = estudiante.name;
+    form.elements.studyHours.value = estudiante.studyHours;
+    form.elements.attendance.value = estudiante.attendance;
+    form.elements.previousGrade.value = estudiante.previousGrade;
+    // Al editar solo se cambian los datos personales; las matrículas van en su pestaña
+    document.getElementById('estudiante-matricula').hidden = true;
+    document.getElementById('titulo-estudiante').textContent = 'Editar estudiante ' + estudiante.name;
+    document.getElementById('cancelar-estudiante').hidden = false;
+    form.scrollIntoView({ behavior: 'smooth' });
+}
+
+function limpiarFormEstudiante() {
+    const form = document.getElementById('form-estudiante');
+    form.reset();
+    form.elements.id.value = '';
+    document.getElementById('estudiante-matricula').hidden = false;
+    document.getElementById('titulo-estudiante').textContent = 'Registrar estudiante';
+    document.getElementById('cancelar-estudiante').hidden = true;
+    pintarCasillasEstudiante();
+}
+
+document.getElementById('cancelar-estudiante').addEventListener('click', limpiarFormEstudiante);
+
+function eliminarEstudiante(id) {
+    const estudiante = estudiantes.find((e) => e.id === id);
+    if (!confirm(`¿Eliminar a ${estudiante.name}? También se borrarán sus matrículas.`)) return;
     intentar(async () => {
-        const general = await api(`/students/${estudianteId}/prediction`);
-        const porMatricula = await api(`/students/${estudianteId}/predictions`);
+        await api(`/students/${id}`, 'DELETE');
+        aviso(`Estudiante "${estudiante.name}" eliminado`);
+        document.getElementById('panel-prediccion').hidden = true;
+        await cargarTodo();
+    });
+}
+
+/** Muestra las predicciones con la estrategia elegida (por defecto, "dificultad"). */
+function verPrediccion(estudianteId, estrategia = 'dificultad') {
+    intentar(async () => {
+        const general = await api(`/students/${estudianteId}/prediction?strategy=${estrategia}`);
+        const porMatricula = await api(`/students/${estudianteId}/predictions?strategy=${estrategia}`);
         const estudiante = estudiantes.find((e) => e.id === estudianteId);
+
+        const opciones = Object.entries(ESTRATEGIAS).map(([valor, texto]) =>
+            `<option value="${valor}" ${valor === estrategia ? 'selected' : ''}>${texto}</option>`).join('');
 
         const filas = porMatricula.map((p) => `
             <tr>
@@ -257,6 +331,12 @@ function verPrediccion(estudianteId) {
         const panel = document.getElementById('panel-prediccion');
         panel.innerHTML = `
             <h2>Predicción de ${esc(estudiante.name)}</h2>
+            <div class="strategy-row">
+                <label>Estrategia de predicción
+                    <select onchange="verPrediccion(${estudianteId}, this.value)">${opciones}</select>
+                </label>
+                <span class="badge">Calculada con: ${ESTRATEGIAS[general.strategy]}</span>
+            </div>
             <p class="hint">Predicción general (escala 0-100)</p>
             <p class="score-big">${general.score}</p>
             <h3>Predicción por matrícula</h3>
@@ -279,13 +359,48 @@ document.getElementById('form-asignatura').addEventListener('submit', (evento) =
     evento.preventDefault();
     const form = evento.target;
     const asignatura = { name: form.elements.name.value, difficulty: form.elements.difficulty.value };
+    const id = form.elements.id.value;
     intentar(async () => {
-        await api('/subjects', 'POST', asignatura);
-        aviso(`Asignatura "${asignatura.name}" registrada`);
-        form.reset();
+        if (id) {
+            await api(`/subjects/${id}`, 'PUT', asignatura);
+        } else {
+            await api('/subjects', 'POST', asignatura);
+        }
+        aviso(`Asignatura "${asignatura.name}" guardada`);
+        limpiarFormAsignatura();
         await cargarTodo();
     });
 });
+
+function editarAsignatura(id) {
+    const asignatura = asignaturas.find((a) => a.id === id);
+    const form = document.getElementById('form-asignatura');
+    form.elements.id.value = asignatura.id;
+    form.elements.name.value = asignatura.name;
+    form.elements.difficulty.value = asignatura.difficulty;
+    document.getElementById('titulo-asignatura').textContent = 'Editar asignatura ' + asignatura.name;
+    document.getElementById('cancelar-asignatura').hidden = false;
+}
+
+function limpiarFormAsignatura() {
+    const form = document.getElementById('form-asignatura');
+    form.reset();
+    form.elements.id.value = '';
+    document.getElementById('titulo-asignatura').textContent = 'Registrar asignatura';
+    document.getElementById('cancelar-asignatura').hidden = true;
+}
+
+document.getElementById('cancelar-asignatura').addEventListener('click', limpiarFormAsignatura);
+
+function eliminarAsignatura(id) {
+    const asignatura = asignaturas.find((a) => a.id === id);
+    if (!confirm(`¿Eliminar la asignatura ${asignatura.name}?`)) return;
+    intentar(async () => {
+        await api(`/subjects/${id}`, 'DELETE');
+        aviso(`Asignatura "${asignatura.name}" eliminada`);
+        await cargarTodo();
+    });
+}
 
 // ---------------------------------------------------------------------
 //  CURSOS ACADÉMICOS: registrar, modificar y eliminar
@@ -443,9 +558,13 @@ document.getElementById('form-informe').addEventListener('submit', (evento) => {
     const form = evento.target;
     const estudianteId = form.elements.studentId.value;
     const formato = form.elements.format.value;
+    // P8 · HU-04: cada casilla activa un decorador en el backend
+    const opciones = `&statistics=${form.elements.statistics.checked}`
+        + `&predictions=${form.elements.predictions.checked}`
+        + `&summary=${form.elements.summary.checked}`;
 
     intentar(async () => {
-        const respuesta = await fetch(`${API}/reports/students/${estudianteId}?format=${formato}`);
+        const respuesta = await fetch(`${API}/reports/students/${estudianteId}?format=${formato}${opciones}`);
         if (!respuesta.ok) {
             const error = await respuesta.json().catch(() => ({}));
             throw new Error(error.error || 'No se pudo generar el informe');
@@ -460,6 +579,28 @@ document.getElementById('form-informe').addEventListener('submit', (evento) => {
         aviso('Informe descargado');
     });
 });
+
+// ---------------------------------------------------------------------
+//  NOTIFICACIONES (P8 · HU-03): las genera el backend con el patrón Observer
+// ---------------------------------------------------------------------
+
+async function pintarNotificaciones() {
+    const notificaciones = await api('/notifications');   // ya vienen de la más reciente a la más antigua
+    document.getElementById('tabla-notificaciones').innerHTML = notificaciones.length
+        ? notificaciones.map((n) => `
+            <tr>
+                <td>${fechaHora(n.createdAt)}</td>
+                <td><span class="badge ${n.type}">${EVENTOS[n.type]}</span></td>
+                <td>${esc(n.studentName)}</td>
+                <td>${esc(n.description)}</td>
+            </tr>`).join('')
+        : filaVacia(4, 'Todavía no hay notificaciones');
+
+    const actividad = await api('/activity');
+    document.getElementById('lista-actividad').innerHTML = actividad.length
+        ? actividad.map((a) => `<li><time>${fechaHora(a.createdAt)}</time>${esc(a.message)}</li>`).join('')
+        : '<li class="empty">Sin actividad registrada</li>';
+}
 
 // Al abrir la página se cargan los datos
 intentar(cargarTodo);

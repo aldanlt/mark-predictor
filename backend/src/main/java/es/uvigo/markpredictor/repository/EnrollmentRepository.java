@@ -1,17 +1,47 @@
 package es.uvigo.markpredictor.repository;
 
 import es.uvigo.markpredictor.model.Enrollment;
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-/** Spring Data genera las consultas a partir del nombre de cada método. */
-public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
+/** Repositorio de matrículas. */
+@Component
+public class EnrollmentRepository extends JpaRepositoryBase<Enrollment> {
 
-    /** Historial de un estudiante ordenado por la fecha de inicio del curso. */
-    List<Enrollment> findByStudentIdOrderByCourseStartDateAsc(Long studentId);
+    public EnrollmentRepository() {
+        super(Enrollment.class);
+    }
 
-    boolean existsByStudentIdAndSubjectIdAndCourseId(Long studentId, Long subjectId, Long courseId);
+    /** Historial de un estudiante, del curso más antiguo al más reciente. */
+    public List<Enrollment> findByStudentId(Long studentId) {
+        return entityManager.createQuery(
+                        "SELECT e FROM Enrollment e WHERE e.student.id = :studentId "
+                                + "ORDER BY e.course.startDate, e.subject.name", Enrollment.class)
+                .setParameter("studentId", studentId)
+                .getResultList();
+    }
 
-    boolean existsByCourseId(Long courseId);
+    public boolean exists(Long studentId, Long subjectId, Long courseId) {
+        return count("SELECT COUNT(e) FROM Enrollment e WHERE e.student.id = :a AND e.subject.id = :b "
+                + "AND e.course.id = :c", studentId, subjectId, courseId) > 0;
+    }
+
+    public boolean existsByCourseId(Long courseId) {
+        return count("SELECT COUNT(e) FROM Enrollment e WHERE e.course.id = :a", courseId) > 0;
+    }
+
+    public boolean existsBySubjectId(Long subjectId) {
+        return count("SELECT COUNT(e) FROM Enrollment e WHERE e.subject.id = :a", subjectId) > 0;
+    }
+
+    /** Ejecuta una consulta COUNT con parámetros :a, :b, :c... en orden. */
+    private long count(String query, Long... values) {
+        var typedQuery = entityManager.createQuery(query, Long.class);
+        String[] names = {"a", "b", "c"};
+        for (int i = 0; i < values.length; i++) {
+            typedQuery.setParameter(names[i], values[i]);
+        }
+        return typedQuery.getSingleResult();
+    }
 }

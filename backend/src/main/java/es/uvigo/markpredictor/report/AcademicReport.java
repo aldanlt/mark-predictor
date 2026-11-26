@@ -1,6 +1,8 @@
 package es.uvigo.markpredictor.report;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * CLASE ABSTRACTA (P7 · HU-04).
@@ -26,6 +28,14 @@ public abstract class AcademicReport {
 
     /** Tipo MIME que se envía al navegador. */
     public abstract String getContentType();
+
+    /**
+     * Información adicional del informe (P8 · HU-04). El informe básico no tiene ninguna;
+     * los decoradores van añadiendo secciones: "statistics", "predictions", "summary".
+     */
+    public Map<String, Object> getExtraSections() {
+        return new LinkedHashMap<>();
+    }
 
     public String getFileName() {
         return "informe_estudiante_" + studentId + "." + getFormat();

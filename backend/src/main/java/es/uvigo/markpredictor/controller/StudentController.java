@@ -9,11 +9,14 @@ import es.uvigo.markpredictor.service.EnrollmentService;
 import es.uvigo.markpredictor.service.PredictionService;
 import es.uvigo.markpredictor.service.StudentService;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -50,21 +53,33 @@ public class StudentController {
         return studentService.create(request);
     }
 
-    /** Historial académico completo (P7 · HU-02). */
+    @PutMapping("/{id}")
+    public Student update(@PathVariable Long id, @RequestBody StudentRequest request) {
+        return studentService.update(id, request);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id) {
+        studentService.delete(id);
+    }
+
+    /** Historial académico completo. */
     @GetMapping("/{id}/enrollments")
     public List<Enrollment> history(@PathVariable Long id) {
         return enrollmentService.history(id);
     }
 
-    /** Predicción general. */
+    /** Predicción general. Ejemplo: /api/students/1/prediction?strategy=historial */
     @GetMapping("/{id}/prediction")
-    public PredictionResult prediction(@PathVariable Long id) {
-        return predictionService.predictStudent(id);
+    public PredictionResult prediction(@PathVariable Long id, @RequestParam(required = false) String strategy) {
+        return predictionService.predictStudent(id, strategy);
     }
 
-    /** Predicción de cada matrícula (P6 · HU-02). */
+    /** Predicción de cada matrícula con la estrategia elegida (por defecto, "dificultad"). */
     @GetMapping("/{id}/predictions")
-    public List<EnrollmentPrediction> predictions(@PathVariable Long id) {
-        return predictionService.predictEnrollments(id);
+    public List<EnrollmentPrediction> predictions(@PathVariable Long id,
+                                                  @RequestParam(required = false) String strategy) {
+        return predictionService.predictEnrollments(id, strategy);
     }
 }

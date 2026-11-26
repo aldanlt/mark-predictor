@@ -56,6 +56,7 @@ public class ReportServiceAdapter implements ReportGenerator {
         Map<String, Object> pythonData = new HashMap<>();
         pythonData.put("student", student);
         pythonData.put("records", records);
+        pythonData.put("extras", report.getExtraSections());   // secciones añadidas por los decoradores
         return pythonData;
     }
 }

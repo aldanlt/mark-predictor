@@ -233,3 +233,15 @@ pre.preview {
 
 td.actions.stack { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 input.compact { width: 64px; }
+
+/* ---------- Práctica 8 ---------- */
+.badge.MATRICULA_REGISTRADA { background: #e6edff; color: #2c3e91; }
+.badge.CALIFICACION_REGISTRADA { background: #e3f4ea; color: var(--success); }
+.badge.CALIFICACION_MODIFICADA { background: #fbf0dc; color: var(--medium); }
+
+.strategy-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.strategy-row label { flex-direction: row; align-items: center; gap: 8px; }
+
+.activity { list-style: none; margin: 0; padding: 0; font-size: .88rem; max-height: 360px; overflow: auto; }
+.activity li { padding: 7px 0; border-bottom: 1px solid var(--border); }
+.activity time { color: var(--muted); margin-right: 8px; font-variant-numeric: tabular-nums; }

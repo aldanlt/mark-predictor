@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-/** Registro y consulta de estudiantes. */
+/** Registro, consulta, modificación y borrado de estudiantes. */
 @Service
 public class StudentService {
 
@@ -33,10 +33,37 @@ public class StudentService {
 
     /**
      * Guarda el estudiante y lo matricula en las asignaturas marcadas (P6 · HU-04).
-     * @Transactional: si falla una matrícula, no se guarda nada (ni siquiera el estudiante).
+     * @Transactional: si falla una matrícula, no se guarda nada (ni el estudiante ni las notificaciones).
      */
     @Transactional
     public Student create(StudentRequest request) {
+        Student student = new Student();
+        copyValidated(student, request);
+        student = studentRepository.save(student);
+
+        if (request.subjects() != null) {
+            for (StudentRequest.SelectedSubject selected : request.subjects()) {
+                enrollmentService.enroll(student, selected.subjectId(), request.courseId(),
+                        selected.studyHours(), null);
+            }
+        }
+        return student;
+    }
+
+    /** Modifica los datos personales (las matrículas se gestionan en su propia pantalla). */
+    public Student update(Long id, StudentRequest request) {
+        Student student = findById(id);
+        copyValidated(student, request);
+        return studentRepository.update(student);
+    }
+
+    /** Elimina el estudiante y, con él, sus matrículas. */
+    public void delete(Long id) {
+        findById(id);
+        studentRepository.deleteById(id);
+    }
+
+    private void copyValidated(Student student, StudentRequest request) {
         if (request.name() == null || request.name().isBlank()) {
             throw new BadRequestException("El nombre es obligatorio");
         }
@@ -49,20 +76,9 @@ public class StudentService {
         if (request.previousGrade() < 0 || request.previousGrade() > 10) {
             throw new BadRequestException("La nota previa debe estar entre 0 y 10");
         }
-
-        Student student = new Student();
         student.setName(request.name().trim());
         student.setStudyHours(request.studyHours());
         student.setAttendance(request.attendance());
         student.setPreviousGrade(request.previousGrade());
-        student = studentRepository.save(student);
-
-        if (request.subjects() != null) {
-            for (StudentRequest.SelectedSubject selected : request.subjects()) {
-                enrollmentService.enroll(student, selected.subjectId(), request.courseId(),
-                        selected.studyHours(), null);
-            }
-        }
-        return student;
     }
 }

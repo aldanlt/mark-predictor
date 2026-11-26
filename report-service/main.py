@@ -1,16 +1,26 @@
-"""Microservicio de informes académicos (FastAPI) - P7 · HU-05.
+"""Microservicio de informes académicos (FastAPI).
 
 Recibe los datos con SU formato (student, records, name, academic_year, score)
 y devuelve el contenido final del informe en CSV o JSON.
+
+P8 · HU-04: también recibe "extras", las secciones que añaden los decoradores del backend
+(statistics, predictions, summary). Si no llegan, el informe es el básico de la P7.
 """
 import csv
 import io
 import json
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
 
 app = FastAPI(title="Servicio de informes")
+
+TITULOS = {
+    "statistics": "Estadísticas académicas",
+    "predictions": "Predicciones (curso más reciente)",
+    "summary": "Resumen de rendimiento",
+}
 
 
 class Estudiante(BaseModel):
@@ -28,6 +38,7 @@ class Registro(BaseModel):
 class DatosInforme(BaseModel):
     student: Estudiante
     records: list[Registro]
+    extras: dict[str, Any] = {}   # secciones opcionales
 
 
 def generar_csv(datos: DatosInforme) -> str:
@@ -37,6 +48,20 @@ def generar_csv(datos: DatosInforme) -> str:
     for r in sorted(datos.records, key=lambda r: r.academic_year):
         writer.writerow([datos.student.id, datos.student.name, r.name, r.academic_year,
                          r.study_hours, "" if r.score is None else r.score])
+
+    # Cada sección extra va después, separada por una línea en blanco
+    for nombre, contenido in datos.extras.items():
+        writer.writerow([])
+        writer.writerow([TITULOS.get(nombre, nombre)])
+        if isinstance(contenido, dict):              # pares clave, valor
+            for clave, valor in contenido.items():
+                writer.writerow([clave, valor])
+        elif isinstance(contenido, list) and contenido:   # tabla: cabecera + filas
+            writer.writerow(list(contenido[0].keys()))
+            for fila in contenido:
+                writer.writerow(list(fila.values()))
+        else:
+            writer.writerow(["Sin datos suficientes"])
     return salida.getvalue()
 
 
@@ -46,6 +71,7 @@ def generar_json(datos: DatosInforme) -> str:
         "student": datos.student.model_dump(),
         "records": [r.model_dump() for r in registros],
     }
+    informe.update(datos.extras)   # añade statistics / predictions / summary si existen
     return json.dumps(informe, ensure_ascii=False, indent=2)
 
 

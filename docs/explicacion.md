@@ -59,12 +59,13 @@ Todo está en `backend/src/main/java/es/uvigo/markpredictor/`:
 | Carpeta | Qué contiene | Ejemplo |
 |---------|--------------|---------|
 | `model` | Las **entidades**: clases que se guardan en la base de datos (`@Entity`) | `Student`, `Subject`, `Course`, `Enrollment` |
-| `repository` | Interfaces para leer y guardar en MySQL. Spring escribe las consultas solo, a partir del nombre del método | `findByStudentIdOrderByCourseStartDateAsc` |
+| `repository` | Clases que leen y guardan en MySQL (patrón Repository, P8) | `EnrollmentRepository.findByStudentId` |
 | `service` | Las **reglas de negocio** (validaciones, comprobaciones) | «no se puede borrar un curso con matrículas» |
 | `controller` | Las **rutas de la API REST** (`@GetMapping`, `@PostMapping`…) | `GET /api/students` |
 | `dto` | Objetos con los datos que llegan de un formulario | `StudentRequest` |
 | `client` | Clases que llaman a los microservicios Python | `PredictionClient` |
 | `report` | Todo lo de los informes (los patrones de la P7) | `ReportFactory` |
+| `event` | Eventos y observadores de las notificaciones (patrón Observer, P8) | `NotificationObserver` |
 | `exception` | Errores propios y `ErrorHandler`, que los convierte en respuestas HTTP | `NotFoundException` → 404 |
 | `config` | Configuración (`AppConfig`, conexión a MySQL) | |
 
@@ -219,7 +220,105 @@ ReportController ──► AcademicReportFacade ──► StudentService / Enrol
 
 ---
 
-## 8. ¿Dónde está cada historia de usuario?
+## 8. Los patrones de diseño (Práctica 8)
+
+### Repository: `Repository<T, ID>`
+
+**Problema:** los servicios deben poder leer y guardar datos sin saber cómo se hace en MySQL.
+
+**Solución:** una interfaz genérica con las cinco operaciones CRUD y una implementación por entidad.
+
+```java
+public interface Repository<T, ID> {
+    T save(T entity);              // registrar
+    Optional<T> findById(ID id);   // consultar por id
+    List<T> findAll();             // consultar todas
+    T update(T entity);            // actualizar
+    void deleteById(ID id);        // eliminar
+}
+```
+
+- `JpaRepositoryBase<T>` implementa esas operaciones una sola vez con JPA (`EntityManager`).
+- `StudentRepository`, `SubjectRepository`, `CourseRepository` y `EnrollmentRepository` heredan de ella y
+  añaden sus consultas propias (por ejemplo, `findByStudentId` en las matrículas).
+- Los **servicios** usan los repositorios; los **controladores** nunca tocan la base de datos.
+
+Además, ahora la web permite **editar y eliminar** estudiantes y asignaturas (antes solo cursos y matrículas).
+
+### Strategy: algoritmos de predicción (Python)
+
+**Problema:** queremos calcular la predicción de varias formas y poder elegir cuál.
+
+**Solución:** cada algoritmo es una clase con el mismo método `calcular(datos)`, y un diccionario las elige por nombre.
+
+| Estrategia | Qué usa | Fórmula |
+|------------|---------|---------|
+| `basica` | Solo las horas | `min(horas, 20) / 20 × 100` |
+| `dificultad` (predeterminada) | Fórmula original + dificultad | `base × coeficiente` (la de la P6) |
+| `historial` | Lo anterior + notas previas | `0,6 × predicción por dificultad + 0,4 × media de notas × 10` |
+
+Si el estudiante no tiene notas, `historial` devuelve lo mismo que `dificultad`, sin errores.
+
+```python
+ESTRATEGIAS = {"basica": PrediccionBasica(), "dificultad": PrediccionPorDificultad(), "historial": PrediccionPorHistorial()}
+
+def elegir_estrategia(nombre):          # el selector está separado de los algoritmos
+    if not nombre: nombre = "dificultad"
+    if nombre not in ESTRATEGIAS: raise HTTPException(400, ...)
+    return ESTRATEGIAS[nombre]
+```
+
+Para añadir una estrategia nueva solo se crea su clase y se añade al diccionario. Java envía
+`strategy` y las notas del estudiante (`grades`), y la respuesta indica qué estrategia se usó.
+
+### Observer: notificaciones
+
+**Problema:** cuando se matricula a alguien o cambia una nota, varias partes quieren enterarse, pero
+`EnrollmentService` no debería depender de todas ellas.
+
+**Solución:**
+
+```
+EnrollmentService ──publish(evento)──► AcademicEventPublisher ──► NotificationObserver  (tabla notification)
+                                                              └──► ActivityLogObserver   (tabla activity_log + log)
+```
+
+- `AcademicEventObserver` es la interfaz común: `void onEvent(AcademicEvent event)`.
+- `AcademicEventPublisher` guarda la lista de observadores y avisa a todos. Spring le pasa automáticamente
+  todas las clases que implementan la interfaz, así que un observador nuevo no obliga a cambiar nada más.
+- Eventos: `MATRICULA_REGISTRADA`, `CALIFICACION_REGISTRADA` y `CALIFICACION_MODIFICADA`.
+- El evento se publica **después** de guardar. Si la operación falla (por ejemplo, una matrícula duplicada),
+  se lanza una excepción antes y no se notifica nada.
+- La pestaña **Notificaciones** muestra las notificaciones (de la más reciente a la más antigua) y el historial de actividad.
+
+### Decorator: informes personalizados
+
+**Problema:** el usuario quiere añadir al informe estadísticas, predicciones o un resumen, en cualquier
+combinación, sin crear una clase por cada combinación.
+
+**Solución:** un decorador *es* un `AcademicReport` y *envuelve* a otro `AcademicReport`:
+
+```java
+AcademicReport informe = reportFactory.createReport("csv", ...);   // informe básico
+if (statistics)  informe = new StatisticsDecorator(informe);
+if (predictions) informe = new PredictionsDecorator(informe, predictionService);
+if (summary)     informe = new SummaryDecorator(informe);
+```
+
+Cada decorador pide al informe que envuelve sus secciones y **añade la suya**:
+
+| Decorador | Sección | Contenido |
+|-----------|---------|-----------|
+| `StatisticsDecorator` | `statistics` | Matrículas, aprobadas, suspensas y nota media (solo matrículas con nota) |
+| `PredictionsDecorator` | `predictions` | Predicciones del curso más reciente (estrategia predeterminada) |
+| `SummaryDecorator` | `summary` | Mejor y peor asignatura y número de cursos |
+
+El adaptador envía esas secciones a Python en el campo `extras`, y el servicio de informes las escribe
+en el CSV o el JSON. Factory, Adapter y Facade siguen funcionando igual.
+
+---
+
+## 9. ¿Dónde está cada historia de usuario?
 
 ### Práctica 6
 
@@ -244,7 +343,18 @@ ReportController ──► AcademicReportFacade ──► StudentService / Enrol
 
 ---
 
-## 9. Docker Compose
+### Práctica 8
+
+| Historia | Dónde |
+|----------|-------|
+| HU-01 Repository + CRUD | `repository/Repository`, `JpaRepositoryBase` y los 4 repositorios; botones Editar/Eliminar en Estudiantes y Asignaturas |
+| HU-02 Strategy | `prediction-service/main.py`, `PredictionClient` (envía `strategy`), selector en el panel de predicción |
+| HU-03 Observer | Paquete `event/`, `Notification`, `ActivityLog`, `NotificationController`, pestaña «Notificaciones» |
+| HU-04 Decorator | `ReportDecorator` y sus 3 subclases, `AcademicReportFacade`, `report-service/main.py` (`extras`), casillas en «Informes» |
+
+---
+
+## 10. Docker Compose
 
 `docker-compose.yml` describe los cinco contenedores, sus puertos y cómo se conectan. Dentro de Docker,
 cada servicio se llama por su nombre (`mysql`, `prediction-service`…), y esos nombres se pasan al

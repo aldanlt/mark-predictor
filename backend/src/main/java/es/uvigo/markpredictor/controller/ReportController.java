@@ -22,11 +22,17 @@ public class ReportController {
         this.reportFacade = reportFacade;
     }
 
-    /** Ejemplo: GET /api/reports/students/1?format=csv */
+    /**
+     * Ejemplo: GET /api/reports/students/1?format=csv&statistics=true&summary=true
+     * statistics, predictions y summary activan los decoradores (P8 · HU-04).
+     */
     @GetMapping("/students/{studentId}")
     public ResponseEntity<String> download(@PathVariable Long studentId,
-                                           @RequestParam(required = false) String format) {
-        GeneratedReport report = reportFacade.generateReport(studentId, format);
+                                           @RequestParam(required = false) String format,
+                                           @RequestParam(defaultValue = "false") boolean statistics,
+                                           @RequestParam(defaultValue = "false") boolean predictions,
+                                           @RequestParam(defaultValue = "false") boolean summary) {
+        GeneratedReport report = reportFacade.generateReport(studentId, format, statistics, predictions, summary);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(report.contentType()))
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + report.fileName() + "\"")

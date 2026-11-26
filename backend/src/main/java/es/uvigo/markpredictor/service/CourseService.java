@@ -52,7 +52,7 @@ public class CourseService {
             throw new ConflictException("No se puede eliminar el curso " + course.getName()
                     + " porque tiene matrículas asociadas");
         }
-        courseRepository.delete(course);
+        courseRepository.deleteById(id);
     }
 
     private Course save(Course course, CourseRequest request) {
@@ -84,6 +84,7 @@ public class CourseService {
         course.setStartDate(request.startDate());
         course.setEndDate(request.endDate());
         course.setSubjects(subjects);
-        return courseRepository.save(course);
+        // Si el curso es nuevo se registra; si ya existía, se actualiza
+        return course.getId() == null ? courseRepository.save(course) : courseRepository.update(course);
     }
 }

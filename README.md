@@ -45,17 +45,21 @@ Para borrarlos: `docker compose down -v`.
 | Método | Ruta | Para qué sirve |
 |--------|------|----------------|
 | GET / POST | `/api/subjects` | Listar / crear asignaturas `{"name", "difficulty": "FACIL" \| "MEDIA" \| "DIFICIL"}` |
+| PUT / DELETE | `/api/subjects/{id}` | Modificar / eliminar una asignatura (no se puede si se usa en cursos o matrículas) |
 | GET / POST | `/api/courses` | Listar / crear cursos `{"name": "2025/2026", "startDate", "endDate", "subjectIds": [1, 2]}` |
 | PUT / DELETE | `/api/courses/{id}` | Modificar / eliminar un curso (no se puede si tiene matrículas) |
 | GET / POST | `/api/students` | Listar / registrar estudiantes `{"name", "studyHours", "attendance", "previousGrade", "courseId", "subjects": [{"subjectId", "studyHours"}]}` |
+| PUT / DELETE | `/api/students/{id}` | Modificar los datos / eliminar un estudiante (y sus matrículas) |
 | GET | `/api/students/{id}/enrollments` | Historial académico |
-| GET | `/api/students/{id}/prediction` | Predicción general |
-| GET | `/api/students/{id}/predictions` | Predicción de cada matrícula |
+| GET | `/api/students/{id}/prediction?strategy=` | Predicción general |
+| GET | `/api/students/{id}/predictions?strategy=` | Predicción de cada matrícula (`basica`, `dificultad` por defecto, o `historial`) |
 | POST | `/api/enrollments` | Matricular `{"studentId", "subjectId", "courseId", "studyHours", "grade"}` |
 | PUT / DELETE | `/api/enrollments/{id}` | Cambiar horas y nota / eliminar una matrícula |
-| GET | `/api/reports/students/{id}?format=csv` | Descargar el informe (`csv` o `json`) |
+| GET | `/api/reports/students/{id}?format=csv` | Descargar el informe (`csv` o `json`). Opcional: `&statistics=true&predictions=true&summary=true` |
+| GET | `/api/notifications` | Notificaciones académicas, de la más reciente a la más antigua |
+| GET | `/api/activity` | Historial de actividad |
 
-## Patrones de diseño (Práctica 7)
+## Patrones de diseño
 
 | Patrón | Clase |
 |--------|-------|
@@ -64,6 +68,10 @@ Para borrarlos: `docker compose down -v`.
 | Factory | [`report/ReportFactory`](backend/src/main/java/es/uvigo/markpredictor/report/ReportFactory.java) |
 | Adapter | [`report/ReportServiceAdapter`](backend/src/main/java/es/uvigo/markpredictor/report/ReportServiceAdapter.java) (implementa `ReportGenerator` y usa `ReportServiceClient`) |
 | Facade | [`report/AcademicReportFacade`](backend/src/main/java/es/uvigo/markpredictor/report/AcademicReportFacade.java) |
+| **P8** Repository | [`repository/Repository`](backend/src/main/java/es/uvigo/markpredictor/repository/Repository.java) → `JpaRepositoryBase` → `StudentRepository`, `SubjectRepository`, `CourseRepository`, `EnrollmentRepository` |
+| **P8** Strategy | [`prediction-service/main.py`](prediction-service/main.py): `EstrategiaPrediccion` → `PrediccionBasica`, `PrediccionPorDificultad`, `PrediccionPorHistorial` |
+| **P8** Observer | [`event/`](backend/src/main/java/es/uvigo/markpredictor/event): `AcademicEventPublisher` + `NotificationObserver` y `ActivityLogObserver` |
+| **P8** Decorator | [`report/ReportDecorator`](backend/src/main/java/es/uvigo/markpredictor/report/ReportDecorator.java) → `StatisticsDecorator`, `PredictionsDecorator`, `SummaryDecorator` |
 
 ## Tests
 
@@ -77,3 +85,4 @@ cd backend && mvn test        # también se ejecutan al hacer docker compose up 
 
 - [Práctica 6: planificación](docs/scrum/practica-6.md)
 - [Práctica 7: planificación y diseño](docs/scrum/practica-7.md)
+- [Práctica 8: planificación y diseño](docs/scrum/practica-8.md)

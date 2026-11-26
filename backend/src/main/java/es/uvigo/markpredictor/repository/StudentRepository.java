@@ -1,7 +1,13 @@
 package es.uvigo.markpredictor.repository;
 
 import es.uvigo.markpredictor.model.Student;
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Component;
 
-public interface StudentRepository extends JpaRepository<Student, Long> {
+/** Repositorio de estudiantes: el CRUD lo hereda de JpaRepositoryBase. */
+@Component
+public class StudentRepository extends JpaRepositoryBase<Student> {
+
+    public StudentRepository() {
+        super(Student.class);
+    }
 }
