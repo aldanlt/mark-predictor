@@ -6,6 +6,8 @@ descargar informes con el historial de cada estudiante.
 
 👉 **Explicación del proyecto paso a paso: [docs/explicacion.md](docs/explicacion.md)**
 
+👉 **Examen: [guía para ampliar el proyecto](docs/guia-examen.md) · [hoja de patrones para integrar código dado](docs/hoja-examen-patrones.md)**
+
 ## Arquitectura
 
 ```

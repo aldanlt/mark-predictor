@@ -2,6 +2,8 @@
 
 *Ingeniería del Software · 2.º curso del Grado en Inteligencia Artificial*
 
+👉 **Si el examen es «te damos un fichero y lo integras con un patrón»: [hoja-examen-patrones.md](hoja-examen-patrones.md)**
+
 ---
 
 ## 1. El proyecto en un minuto
@@ -112,16 +114,21 @@ const asignatura = {
 
 ### Ejercicio 2: un estudiante no puede tener más de 6 asignaturas en un curso
 
-**`repository/EnrollmentRepository.java`**: Spring crea la consulta a partir del nombre del método:
+**`repository/EnrollmentRepository.java`**: método nuevo con su consulta JPQL (en este proyecto Spring
+**no** crea la consulta a partir del nombre del método, porque usamos nuestro `JpaRepositoryBase` y no
+`JpaRepository` de Spring Data). Reutiliza el método privado `count` que ya existe en la clase:
 
 ```java
-long countByStudentIdAndCourseId(Long studentId, Long courseId);
+public long countByStudentAndCourse(Long studentId, Long courseId) {
+    return count("SELECT COUNT(e) FROM Enrollment e WHERE e.student.id = :a AND e.course.id = :b",
+            studentId, courseId);
+}
 ```
 
 **`service/EnrollmentService.java`**: dentro de `enroll()`, antes de guardar:
 
 ```java
-long total = enrollmentRepository.countByStudentIdAndCourseId(student.getId(), courseId);
+long total = enrollmentRepository.countByStudentAndCourse(student.getId(), courseId);
 if (total >= 6) {
     throw new BadRequestException("Un estudiante no puede tener más de 6 asignaturas en un curso");
 }
@@ -198,6 +205,10 @@ const DIFICULTADES = { FACIL: 'Fácil', MEDIA: 'Media', DIFICIL: 'Difícil', MUY
 <option value="MUY_DIFICIL">Muy difícil</option>
 ```
 
+⚠️ Después hay que borrar la base de datos (`docker compose down -v`): MySQL guarda la dificultad como una
+columna `enum('DIFICIL','FACIL','MEDIA')` que Hibernate no actualiza, y al guardar `MUY_DIFICIL` daría el
+error `Data truncated for column 'difficulty'`.
+
 ---
 
 ### Ejercicio 5: cambiar la fórmula de predicción
@@ -220,8 +231,8 @@ def formula_base(horas, asistencia, nota_previa):
 
 ```java
 public void delete(Long id) {
-    Student estudiante = findById(id);     // lanza 404 si no existe
-    studentRepository.delete(estudiante);  // también se borran sus matrículas
+    findById(id);                    // lanza 404 si no existe
+    studentRepository.deleteById(id); // también se borran sus matrículas
 }
 ```
 
