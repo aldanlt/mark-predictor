@@ -2,8 +2,6 @@
 
 *Ingeniería del Software · 2.º curso del Grado en Inteligencia Artificial*
 
-👉 **Si el examen es «te damos un fichero y lo integras con un patrón»: [hoja-examen-patrones.md](hoja-examen-patrones.md)**
-
 ---
 
 ## 1. El proyecto en un minuto
