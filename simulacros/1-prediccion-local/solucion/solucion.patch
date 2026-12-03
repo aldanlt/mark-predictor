@@ -1,0 +1,188 @@
+diff --git a/backend/src/main/java/es/uvigo/markpredictor/client/PredictionClient.java b/backend/src/main/java/es/uvigo/markpredictor/client/PredictionClient.java
+index a2c08e7..a2a9d55 100644
+--- a/backend/src/main/java/es/uvigo/markpredictor/client/PredictionClient.java
++++ b/backend/src/main/java/es/uvigo/markpredictor/client/PredictionClient.java
+@@ -4,6 +4,7 @@ import es.uvigo.markpredictor.config.AppConfig;
+ import es.uvigo.markpredictor.exception.BadRequestException;
+ import es.uvigo.markpredictor.exception.ServiceUnavailableException;
+ import es.uvigo.markpredictor.model.Difficulty;
++import es.uvigo.markpredictor.prediction.Predictor;
+ import org.springframework.stereotype.Component;
+ import org.springframework.web.client.HttpClientErrorException;
+ import org.springframework.web.client.RestClientException;
+@@ -18,7 +19,7 @@ import java.util.Map;
+  * Java no calcula nada: solo envía los datos y la estrategia elegida.
+  */
+ @Component
+-public class PredictionClient {
++public class PredictionClient implements Predictor {
+ 
+     private final RestTemplate restTemplate = new RestTemplate();
+     private final String url = AppConfig.getInstance().getPredictionServiceUrl() + "/predict";
+@@ -28,6 +29,7 @@ public class PredictionClient {
+      * @param strategy   "basica", "dificultad" o "historial"; null -> la predeterminada (dificultad)
+      * @param grades     calificaciones históricas del estudiante (para la estrategia "historial")
+      */
++    @Override
+     public PredictionResult predict(double studyHours, double attendance, double previousGrade,
+                                     Difficulty difficulty, String strategy, List<Double> grades) {
+         Map<String, Object> body = new HashMap<>();
+diff --git a/backend/src/main/java/es/uvigo/markpredictor/prediction/LocalPredictionAdapter.java b/backend/src/main/java/es/uvigo/markpredictor/prediction/LocalPredictionAdapter.java
+new file mode 100644
+index 0000000..d9b27a7
+--- /dev/null
++++ b/backend/src/main/java/es/uvigo/markpredictor/prediction/LocalPredictionAdapter.java
+@@ -0,0 +1,43 @@
++package es.uvigo.markpredictor.prediction;
++
++import es.uvigo.markpredictor.client.PredictionResult;
++import es.uvigo.markpredictor.external.GradeEstimator;
++import es.uvigo.markpredictor.model.Difficulty;
++import org.springframework.stereotype.Component;
++
++import java.util.List;
++
++/**
++ * PATRÓN ADAPTER: la aplicación quiere un Predictor, pero lo que nos dan es GradeEstimator.
++ *
++ *   Predictor (nuestro)            GradeEstimator (dado)
++ *   horas                      ->  minutos
++ *   asistencia 0-100           ->  ausencias 0-1
++ *   List<Double>               ->  double[]
++ *   resultado sobre 100        <-  resultado sobre 10
++ */
++@Component
++public class LocalPredictionAdapter implements Predictor {
++
++    private final GradeEstimator estimator = new GradeEstimator();
++
++    @Override
++    public PredictionResult predict(double studyHours, double attendance, double previousGrade,
++                                    Difficulty difficulty, String strategy, List<Double> grades) {
++        // 1. Traducir la entrada (GradeEstimator exige al menos una nota)
++        List<Double> known = grades == null || grades.isEmpty() ? List.of(previousGrade) : grades;
++        double[] pastGrades = new double[known.size()];
++        for (int i = 0; i < pastGrades.length; i++) {
++            pastGrades[i] = known.get(i);
++        }
++        int weeklyMinutes = (int) Math.round(studyHours * 60);
++        double absenceRate = (100 - attendance) / 100;
++
++        // 2. Llamar a la clase dada
++        GradeEstimator.Estimate estimate = estimator.estimate(pastGrades, weeklyMinutes, absenceRate);
++
++        // 3. Traducir la salida: de 0-10 a 0-100, con dos decimales
++        double score = Math.round(estimate.expected() * 10 * 100) / 100.0;
++        return new PredictionResult("local", score, 1.0, score);
++    }
++}
+diff --git a/backend/src/main/java/es/uvigo/markpredictor/prediction/Predictor.java b/backend/src/main/java/es/uvigo/markpredictor/prediction/Predictor.java
+new file mode 100644
+index 0000000..f066d3d
+--- /dev/null
++++ b/backend/src/main/java/es/uvigo/markpredictor/prediction/Predictor.java
+@@ -0,0 +1,13 @@
++package es.uvigo.markpredictor.prediction;
++
++import es.uvigo.markpredictor.client.PredictionResult;
++import es.uvigo.markpredictor.model.Difficulty;
++
++import java.util.List;
++
++/** Contrato común de todo lo que sabe calcular una predicción (escala 0-100). */
++public interface Predictor {
++
++    PredictionResult predict(double studyHours, double attendance, double previousGrade,
++                             Difficulty difficulty, String strategy, List<Double> grades);
++}
+diff --git a/backend/src/main/java/es/uvigo/markpredictor/prediction/PredictorFactory.java b/backend/src/main/java/es/uvigo/markpredictor/prediction/PredictorFactory.java
+new file mode 100644
+index 0000000..fd9b597
+--- /dev/null
++++ b/backend/src/main/java/es/uvigo/markpredictor/prediction/PredictorFactory.java
+@@ -0,0 +1,22 @@
++package es.uvigo.markpredictor.prediction;
++
++import es.uvigo.markpredictor.client.PredictionClient;
++import org.springframework.stereotype.Component;
++
++/** PATRÓN FACTORY: recibe el nombre de la estrategia y devuelve quién la calcula. */
++@Component
++public class PredictorFactory {
++
++    private final PredictionClient python;
++    private final LocalPredictionAdapter local;
++
++    public PredictorFactory(PredictionClient python, LocalPredictionAdapter local) {
++        this.python = python;
++        this.local = local;
++    }
++
++    public Predictor getPredictor(String strategy) {
++        // "local".equals... y no strategy.equals...: así no falla si strategy es null
++        return "local".equalsIgnoreCase(strategy) ? local : python;
++    }
++}
+diff --git a/backend/src/main/java/es/uvigo/markpredictor/service/PredictionService.java b/backend/src/main/java/es/uvigo/markpredictor/service/PredictionService.java
+index 7ea05a2..427d25c 100644
+--- a/backend/src/main/java/es/uvigo/markpredictor/service/PredictionService.java
++++ b/backend/src/main/java/es/uvigo/markpredictor/service/PredictionService.java
+@@ -1,39 +1,39 @@
+ package es.uvigo.markpredictor.service;
+ 
+-import es.uvigo.markpredictor.client.PredictionClient;
+ import es.uvigo.markpredictor.client.PredictionResult;
+ import es.uvigo.markpredictor.dto.EnrollmentPrediction;
+ import es.uvigo.markpredictor.model.Enrollment;
+ import es.uvigo.markpredictor.model.Student;
++import es.uvigo.markpredictor.prediction.PredictorFactory;
+ import org.springframework.stereotype.Service;
+ 
+ import java.util.ArrayList;
+ import java.util.List;
+ 
+ /**
+- * Prepara los datos para las predicciones. El cálculo lo hace siempre el microservicio Python,
+- * con la estrategia que elija el usuario (patrón Strategy, P8 · HU-02).
++ * Prepara los datos para las predicciones. Quién hace el cálculo (el microservicio Python o el
++ * estimador local) lo decide PredictorFactory según la estrategia que elija el usuario.
+  */
+ @Service
+ public class PredictionService {
+ 
+     private final StudentService studentService;
+     private final EnrollmentService enrollmentService;
+-    private final PredictionClient predictionClient;
++    private final PredictorFactory predictorFactory;
+ 
+     public PredictionService(StudentService studentService, EnrollmentService enrollmentService,
+-                             PredictionClient predictionClient) {
++                             PredictorFactory predictorFactory) {
+         this.studentService = studentService;
+         this.enrollmentService = enrollmentService;
+-        this.predictionClient = predictionClient;
++        this.predictorFactory = predictorFactory;
+     }
+ 
+     /** Predicción general del estudiante. */
+     public PredictionResult predictStudent(Long studentId, String strategy) {
+         Student s = studentService.findById(studentId);
+         List<Double> grades = gradesExcept(enrollmentService.history(studentId), null);
+-        return predictionClient.predict(s.getStudyHours(), s.getAttendance(), s.getPreviousGrade(),
+-                null, strategy, grades);
++        return predictorFactory.getPredictor(strategy).predict(s.getStudyHours(), s.getAttendance(),
++                s.getPreviousGrade(), null, strategy, grades);
+     }
+ 
+     /** Una predicción por matrícula, con las horas de esa matrícula y la dificultad de la asignatura. */
+@@ -44,8 +44,8 @@ public class PredictionService {
+         for (Enrollment e : history) {
+             // Las notas "históricas" son las del resto de matrículas del estudiante
+             List<Double> grades = gradesExcept(history, e);
+-            PredictionResult r = predictionClient.predict(e.getStudyHours(), s.getAttendance(),
+-                    s.getPreviousGrade(), e.getSubject().getDifficulty(), strategy, grades);
++            PredictionResult r = predictorFactory.getPredictor(strategy).predict(e.getStudyHours(),
++                    s.getAttendance(), s.getPreviousGrade(), e.getSubject().getDifficulty(), strategy, grades);
+             predictions.add(new EnrollmentPrediction(e.getId(), e.getSubject().getName(),
+                     e.getSubject().getDifficulty().name(), e.getCourse().getName(), e.getStudyHours(),
+                     e.getGrade(), r.strategy(), r.base(), r.coefficient(), r.score()));

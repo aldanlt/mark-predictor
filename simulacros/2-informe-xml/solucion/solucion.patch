@@ -1,0 +1,158 @@
+diff --git a/backend/src/main/java/es/uvigo/markpredictor/report/ReportFactory.java b/backend/src/main/java/es/uvigo/markpredictor/report/ReportFactory.java
+index 50e8264..d6f1e98 100644
+--- a/backend/src/main/java/es/uvigo/markpredictor/report/ReportFactory.java
++++ b/backend/src/main/java/es/uvigo/markpredictor/report/ReportFactory.java
+@@ -8,7 +8,7 @@ import java.util.List;
+ /**
+  * PATRÓN FACTORY (P7 · HU-04).
+  *
+- * Recibe el formato como texto ("csv" o "json") y devuelve el objeto adecuado.
++ * Recibe el formato como texto ("csv", "json" o "xml") y devuelve el objeto adecuado.
+  * Así, quien pide un informe no necesita saber que existen CsvReport o JsonReport.
+  */
+ @Component
+@@ -17,15 +17,17 @@ public class ReportFactory {
+     public AcademicReport createReport(String format, Long studentId, String studentName,
+                                        List<EnrollmentRecord> enrollments) {
+         if (format == null) {
+-            throw new BadRequestException("Hay que indicar el formato del informe (csv o json)");
++            throw new BadRequestException("Hay que indicar el formato del informe (csv, json o xml)");
+         }
+         switch (format.toLowerCase()) {
+             case "csv":
+                 return new CsvReport(studentId, studentName, enrollments);
+             case "json":
+                 return new JsonReport(studentId, studentName, enrollments);
++            case "xml":
++                return new XmlReport(studentId, studentName, enrollments);
+             default:
+-                throw new BadRequestException("Formato '" + format + "' no admitido. Usa csv o json");
++                throw new BadRequestException("Formato '" + format + "' no admitido. Usa csv, json o xml");
+         }
+     }
+ }
+diff --git a/backend/src/main/java/es/uvigo/markpredictor/report/ReportGeneratorRouter.java b/backend/src/main/java/es/uvigo/markpredictor/report/ReportGeneratorRouter.java
+new file mode 100644
+index 0000000..6decd77
+--- /dev/null
++++ b/backend/src/main/java/es/uvigo/markpredictor/report/ReportGeneratorRouter.java
+@@ -0,0 +1,30 @@
++package es.uvigo.markpredictor.report;
++
++import org.springframework.context.annotation.Primary;
++import org.springframework.stereotype.Component;
++
++/**
++ * Es un ReportGenerator que no genera nada: elige quién lo hace según el formato.
++ * Así la fachada no cambia, porque sigue pidiendo un único ReportGenerator.
++ *
++ * @Primary: ahora hay tres ReportGenerator y Spring tiene que saber cuál inyectar en la fachada.
++ */
++@Primary
++@Component
++public class ReportGeneratorRouter implements ReportGenerator {
++
++    private final ReportServiceAdapter python;
++    private final XmlReportAdapter xml;
++
++    public ReportGeneratorRouter(ReportServiceAdapter python, XmlReportAdapter xml) {
++        this.python = python;
++        this.xml = xml;
++    }
++
++    @Override
++    public String generate(AcademicReport report) {
++        // Se mira el formato y no "instanceof XmlReport": un informe decorado ya no es un XmlReport
++        ReportGenerator generator = report.getFormat().equals("xml") ? xml : python;
++        return generator.generate(report);
++    }
++}
+diff --git a/backend/src/main/java/es/uvigo/markpredictor/report/XmlReport.java b/backend/src/main/java/es/uvigo/markpredictor/report/XmlReport.java
+new file mode 100644
+index 0000000..9d45d5c
+--- /dev/null
++++ b/backend/src/main/java/es/uvigo/markpredictor/report/XmlReport.java
+@@ -0,0 +1,20 @@
++package es.uvigo.markpredictor.report;
++
++import java.util.List;
++
++public class XmlReport extends AcademicReport {
++
++    public XmlReport(Long studentId, String studentName, List<EnrollmentRecord> enrollments) {
++        super(studentId, studentName, enrollments);
++    }
++
++    @Override
++    public String getFormat() {
++        return "xml";
++    }
++
++    @Override
++    public String getContentType() {
++        return "application/xml; charset=UTF-8";
++    }
++}
+diff --git a/backend/src/main/java/es/uvigo/markpredictor/report/XmlReportAdapter.java b/backend/src/main/java/es/uvigo/markpredictor/report/XmlReportAdapter.java
+new file mode 100644
+index 0000000..2e30f84
+--- /dev/null
++++ b/backend/src/main/java/es/uvigo/markpredictor/report/XmlReportAdapter.java
+@@ -0,0 +1,57 @@
++package es.uvigo.markpredictor.report;
++
++import es.uvigo.markpredictor.external.XmlExporter;
++import org.springframework.stereotype.Component;
++
++import java.util.List;
++import java.util.Map;
++
++/**
++ * PATRÓN ADAPTER: la aplicación quiere un ReportGenerator (generate de un AcademicReport),
++ * pero lo que nos dan es XmlExporter (begin, row con arrays de String, end).
++ */
++@Component
++public class XmlReportAdapter implements ReportGenerator {
++
++    @Override
++    public String generate(AcademicReport report) {
++        // Uno nuevo por informe: XmlExporter guarda el texto dentro, y si fuera un atributo
++        // de la clase (Spring solo crea un XmlReportAdapter) los informes se mezclarían.
++        XmlExporter exporter = new XmlExporter();
++
++        exporter.begin(report.getStudentName());
++        for (EnrollmentRecord e : report.getEnrollments()) {
++            exporter.row("enrollment",
++                    new String[] {"subject", "course", "hours", "grade"},
++                    new String[] {e.subject(), e.course(), text(e.studyHours()), text(e.grade())});
++        }
++        for (Map.Entry<String, Object> section : report.getExtraSections().entrySet()) {
++            addSection(exporter, section.getKey(), section.getValue());
++        }
++        return exporter.end();
++    }
++
++    /** Las secciones de los decoradores son un Map (una fila) o una lista de Map (varias filas). */
++    private void addSection(XmlExporter exporter, String name, Object content) {
++        if (content instanceof List<?> rows) {
++            for (Object row : rows) {
++                addSection(exporter, name, row);
++            }
++        } else if (content instanceof Map<?, ?> row) {
++            String[] names = new String[row.size()];
++            String[] values = new String[row.size()];
++            int i = 0;
++            for (Map.Entry<?, ?> entry : row.entrySet()) {
++                names[i] = text(entry.getKey());
++                values[i] = text(entry.getValue());
++                i++;
++            }
++            exporter.row(name, names, values);
++        }
++    }
++
++    /** XmlExporter no admite null: se cambia por un texto vacío. */
++    private static String text(Object value) {
++        return value == null ? "" : value.toString();
++    }
++}

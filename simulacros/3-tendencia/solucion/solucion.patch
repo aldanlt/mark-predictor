@@ -1,0 +1,195 @@
+diff --git a/backend/src/main/java/es/uvigo/markpredictor/client/PredictionClient.java b/backend/src/main/java/es/uvigo/markpredictor/client/PredictionClient.java
+index a2c08e7..f9c1d4a 100644
+--- a/backend/src/main/java/es/uvigo/markpredictor/client/PredictionClient.java
++++ b/backend/src/main/java/es/uvigo/markpredictor/client/PredictionClient.java
+@@ -45,7 +45,7 @@ public class PredictionClient {
+             return restTemplate.postForObject(url, body, PredictionResult.class);
+         } catch (HttpClientErrorException e) {
+             // El servicio responde 400, por ejemplo con una estrategia que no existe
+-            throw new BadRequestException("Estrategia de predicción no válida: usa basica, dificultad o historial");
++            throw new BadRequestException("Estrategia de predicción no válida: usa basica, dificultad, historial o tendencia");
+         } catch (RestClientException e) {
+             throw new ServiceUnavailableException("El servicio de predicciones no está disponible");
+         }
+diff --git a/backend/src/main/java/es/uvigo/markpredictor/controller/ReportController.java b/backend/src/main/java/es/uvigo/markpredictor/controller/ReportController.java
+index 2261e4d..14ec57c 100644
+--- a/backend/src/main/java/es/uvigo/markpredictor/controller/ReportController.java
++++ b/backend/src/main/java/es/uvigo/markpredictor/controller/ReportController.java
+@@ -24,15 +24,17 @@ public class ReportController {
+ 
+     /**
+      * Ejemplo: GET /api/reports/students/1?format=csv&statistics=true&summary=true
+-     * statistics, predictions y summary activan los decoradores (P8 · HU-04).
++     * statistics, predictions, summary y trend activan los decoradores (P8 · HU-04).
+      */
+     @GetMapping("/students/{studentId}")
+     public ResponseEntity<String> download(@PathVariable Long studentId,
+                                            @RequestParam(required = false) String format,
+                                            @RequestParam(defaultValue = "false") boolean statistics,
+                                            @RequestParam(defaultValue = "false") boolean predictions,
+-                                           @RequestParam(defaultValue = "false") boolean summary) {
+-        GeneratedReport report = reportFacade.generateReport(studentId, format, statistics, predictions, summary);
++                                           @RequestParam(defaultValue = "false") boolean summary,
++                                           @RequestParam(defaultValue = "false") boolean trend) {
++        GeneratedReport report = reportFacade.generateReport(studentId, format, statistics, predictions,
++                summary, trend);
+         return ResponseEntity.ok()
+                 .contentType(MediaType.parseMediaType(report.contentType()))
+                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + report.fileName() + "\"")
+diff --git a/backend/src/main/java/es/uvigo/markpredictor/report/AcademicReportFacade.java b/backend/src/main/java/es/uvigo/markpredictor/report/AcademicReportFacade.java
+index bc9e758..1cba54a 100644
+--- a/backend/src/main/java/es/uvigo/markpredictor/report/AcademicReportFacade.java
++++ b/backend/src/main/java/es/uvigo/markpredictor/report/AcademicReportFacade.java
+@@ -40,8 +40,15 @@ public class AcademicReportFacade {
+         return generateReport(studentId, format, false, false, false);
+     }
+ 
++    /** Sin tendencia: se mantiene para no cambiar a quien ya lo usaba. */
+     public GeneratedReport generateReport(Long studentId, String format,
+                                           boolean statistics, boolean predictions, boolean summary) {
++        return generateReport(studentId, format, statistics, predictions, summary, false);
++    }
++
++    public GeneratedReport generateReport(Long studentId, String format,
++                                          boolean statistics, boolean predictions, boolean summary,
++                                          boolean trend) {
+         // 1. Datos del estudiante (lanza 404 si no existe)
+         Student student = studentService.findById(studentId);
+ 
+@@ -65,6 +72,9 @@ public class AcademicReportFacade {
+         if (summary) {
+             report = new SummaryDecorator(report);
+         }
++        if (trend) {
++            report = new TrendDecorator(report, predictionService);
++        }
+ 
+         // 7. El adaptador se comunica con el microservicio Python
+         String content = reportGenerator.generate(report);
+diff --git a/backend/src/main/java/es/uvigo/markpredictor/report/TrendDecorator.java b/backend/src/main/java/es/uvigo/markpredictor/report/TrendDecorator.java
+new file mode 100644
+index 0000000..044691a
+--- /dev/null
++++ b/backend/src/main/java/es/uvigo/markpredictor/report/TrendDecorator.java
+@@ -0,0 +1,56 @@
++package es.uvigo.markpredictor.report;
++
++import es.uvigo.markpredictor.service.PredictionService;
++
++import java.util.LinkedHashMap;
++import java.util.Map;
++
++/** Decorador 4: compara la media actual con la predicción de la estrategia "tendencia" de Python. */
++public class TrendDecorator extends ReportDecorator {
++
++    private static final double MARGIN = 5;   // diferencia a partir de la cual sube o baja (sobre 100)
++
++    private final PredictionService predictionService;
++
++    public TrendDecorator(AcademicReport report, PredictionService predictionService) {
++        super(report);
++        this.predictionService = predictionService;
++    }
++
++    @Override
++    protected String getSectionName() {
++        return "trend";
++    }
++
++    @Override
++    protected Object buildSection() {
++        double sum = 0;
++        int graded = 0;
++        for (EnrollmentRecord e : getEnrollments()) {
++            if (e.grade() != null) {
++                sum += e.grade();
++                graded++;
++            }
++        }
++
++        Map<String, Object> trend = new LinkedHashMap<>();
++        if (graded < 2) {
++            trend.put("direction", "SIN DATOS");
++            return trend;
++        }
++
++        double average = Math.round(sum / graded * 10 * 100) / 100.0;   // de 0-10 a 0-100, como la predicción
++        double predicted = predictionService.predictStudent(getStudentId(), "tendencia").score();
++        trend.put("current_average", average);
++        trend.put("predicted_score", predicted);
++        trend.put("direction", direction(predicted - average));
++        return trend;
++    }
++
++    private static String direction(double difference) {
++        if (difference > MARGIN) {
++            return "SUBE";
++        }
++        return difference < -MARGIN ? "BAJA" : "ESTABLE";
++    }
++}
+diff --git a/prediction-service/Dockerfile b/prediction-service/Dockerfile
+index cc0c141..abf5852 100644
+--- a/prediction-service/Dockerfile
++++ b/prediction-service/Dockerfile
+@@ -2,6 +2,6 @@ FROM python:3.12-slim
+ WORKDIR /app
+ COPY requirements.txt .
+ RUN pip install --no-cache-dir -r requirements.txt
+-COPY main.py .
++COPY *.py .
+ EXPOSE 8000
+ CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+diff --git a/prediction-service/main.py b/prediction-service/main.py
+index 652cad3..d20eaba 100644
+--- a/prediction-service/main.py
++++ b/prediction-service/main.py
+@@ -6,6 +6,7 @@ Todas cumplen el mismo contrato (EstrategiaPrediccion) y se eligen por su nombre
+     basica      -> solo las horas de estudio
+     dificultad  -> fórmula original × coeficiente de dificultad (la predeterminada)
+     historial   -> como "dificultad", pero teniendo en cuenta las notas anteriores
++    tendencia   -> sigue la evolución de las notas anteriores × coeficiente de dificultad
+ 
+ Todas las predicciones están en la escala 0-100.
+ """
+@@ -14,6 +15,8 @@ from abc import ABC, abstractmethod
+ from fastapi import FastAPI, HTTPException
+ from pydantic import BaseModel, Field
+ 
++from analisis_tendencia import AnalizadorTendencia
++
+ app = FastAPI(title="Servicio de predicciones")
+ 
+ COEFICIENTES = {"FACIL": 1.2, "MEDIA": 1.0, "DIFICIL": 0.8}
+@@ -82,6 +85,23 @@ class PrediccionPorHistorial(EstrategiaPrediccion):
+         return resultado
+ 
+ 
++class PrediccionPorTendencia(EstrategiaPrediccion):
++    """Estrategia 4 (PATRÓN ADAPTER): adapta AnalizadorTendencia, que trabaja sobre 100 y
++    exige dos notas, al contrato de las estrategias."""
++
++    def __init__(self):
++        self.analizador = AnalizadorTendencia()
++
++    def calcular(self, datos):
++        resultado = PrediccionPorDificultad().calcular(datos)
++        if len(datos.grades) < 2:
++            return resultado
++        proyeccion = self.analizador.proyectar([nota * 10 for nota in datos.grades])
++        resultado["base"] = limitar(proyeccion)
++        resultado["score"] = limitar(resultado["base"] * resultado["coefficient"])
++        return resultado
++
++
+ # ---------------------------------------------------------------------
+ #  Selector de estrategias (separado de los algoritmos)
+ #  Para añadir una estrategia nueva basta con crear su clase y añadirla aquí.
+@@ -91,6 +111,7 @@ ESTRATEGIAS = {
+     "basica": PrediccionBasica(),
+     "dificultad": PrediccionPorDificultad(),
+     "historial": PrediccionPorHistorial(),
++    "tendencia": PrediccionPorTendencia(),
+ }
+ ESTRATEGIA_POR_DEFECTO = "dificultad"
+ 
