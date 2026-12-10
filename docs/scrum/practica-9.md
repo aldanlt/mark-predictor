@@ -4,8 +4,8 @@
 
 | Rol | Integrante |
 |-----|------------|
-| Scrum Master | Martín |
-| Equipo de desarrollo | Martín, Aldán, Paulo (todos implementan pruebas) |
+| Scrum Master | Aldán |
+| Equipo de desarrollo | Martín, Aldán, Paulo |
 
 ## 1. Product Backlog: historias técnicas de calidad
 
