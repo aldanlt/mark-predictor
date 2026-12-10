@@ -1,2 +1,4 @@
 fastapi==0.115.12
 uvicorn==0.34.2
+# anyio 4.15+ avisa de que Starlette (FastAPI 0.115) usa un nombre obsoleto: se fija la última versión sin ese aviso
+anyio==4.14.0
