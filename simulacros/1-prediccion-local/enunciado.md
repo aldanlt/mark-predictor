@@ -1,25 +1,24 @@
 # Simulacro 1 · Predicción local
 
-El departamento ha comprado un estimador de notas escrito en Java (`external/GradeEstimator.java`).
+El departamento ha comprado un estimador de notas escrito en Java (`GradeEstimator.java`).
 Se quiere usar como una estrategia de predicción más, llamada `local`, **sin llamar al microservicio Python**.
 
 ## Se entrega
 
-`external/GradeEstimator.java`. **No se puede modificar.**
+`GradeEstimator.java`. **No se puede modificar.**
 
 ## Se pide
 
-1. Una interfaz `prediction.Predictor` con el mismo método `predict(...)` que ya tiene `PredictionClient`.
+1. Una interfaz `Predictor` con el mismo método `predict(...)` que ya tiene `PredictionClient`.
    `PredictionClient` tiene que implementarla.
-2. Una clase `prediction.LocalPredictionAdapter` que sea un `Predictor` y use `GradeEstimator`:
-   - Devuelve la nota esperada **sobre 100** y con dos decimales, tanto en `base` como en `score`.
+2. Una clase `LocalPredictionAdapter` que sea un `Predictor` y use `GradeEstimator`:
+   - Devuelve la nota esperada **sobre 10** y con dos decimales, tanto en `base` como en `predictedGrade`.
    - `strategy` es `"local"` y `coefficient` es `1.0`. La dificultad no influye.
-   - Si el estudiante no tiene notas (lista vacía o `null`), se usa su nota previa como única nota.
-3. Una clase `prediction.PredictorFactory`, con constructor `(PredictionClient, LocalPredictionAdapter)` y un método
+   - Si el estudiante no tiene notas (lista vacía o `null`), se usa un 5 como única nota.
+3. Una clase `PredictorFactory`, con constructor `(PredictionClient, LocalPredictionAdapter)` y un método
    `getPredictor(String strategy)`. Devuelve el estimador local si la estrategia es `local`, sin importar las
    mayúsculas. En cualquier otro caso, incluido `null`, devuelve el cliente de Python.
-4. `PredictionService` pasa a recibir `(StudentService, EnrollmentService, PredictorFactory)` y sirve tanto para la
-   predicción general como para la de cada matrícula.
+4. `PredictionService` pasa a recibir `(EnrollmentService, PredictorFactory)`.
 
 ## Condiciones
 

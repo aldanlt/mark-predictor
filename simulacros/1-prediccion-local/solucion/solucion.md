@@ -1,6 +1,6 @@
 # Solución · Predicción local
 
-Código completo en [solucion.patch](solucion.patch). Pasan los 12 tests del proyecto y los 22 de corrección.
+Código completo en [solucion.patch](solucion.patch). Pasan los 31 tests de Java del proyecto y los 20 de corrección.
 
 ## Patrones
 
@@ -13,25 +13,24 @@ Código completo en [solucion.patch](solucion.patch). Pasan los 12 tests del pro
 
 1. Apunta del enunciado los nombres de clases, constructores y métodos. Es el contrato que usarán los tests.
 2. Crea `Predictor` copiando la firma de `PredictionClient.predict` y añade `implements Predictor` a ese cliente.
-3. Escribe el adaptador en tres pasos: traducir la entrada, llamar y traducir la salida.
+3. Escribe el adaptador en cuatro pasos: proteger, traducir la entrada, llamar y traducir la salida.
 4. Escribe la factoría.
 5. En `PredictionService`, cambia `predictionClient.predict(...)` por
-   `predictorFactory.getPredictor(strategy).predict(...)` en **los dos** métodos.
+   `predictorFactory.getPredictor(strategy).predict(...)`.
 
 ## Lo que traduce el adaptador
 
 | Nuestro proyecto | `GradeEstimator` | Conversión |
 |---|---|---|
 | `studyHours` (horas) | `weeklyMinutes` (`int`) | `(int) Math.round(studyHours * 60)` |
-| `attendance` (0-100, asistencia) | `absenceRate` (0-1, **ausencias**) | `(100 - attendance) / 100` |
-| `List<Double>` | `double[]` | Un bucle |
-| `score` (0-100) | `expected` (0-10) | `Math.round(expected * 10 * 100) / 100.0` |
+| `List<Double>` (0-10) | `double[]` (0-100) | Un bucle con `* 10` |
+| `predictedGrade` (0-10) | `expected` (0-100) | `Math.round(expected * 10) / 100.0` |
 
 ## Trampas
 
-- **La asistencia está al revés**: 80 % de asistencia es un 0,2 de ausencias.
+- **Las notas van sobre 100**: hay que multiplicar al entrar y dividir al salir.
 - **Minutos, no horas**: `(int) studyHours * 60` es un error, porque convierte 2,5 en 2 antes de multiplicar.
-- **Sin notas**, `GradeEstimator` lanza una excepción. Hay que pasarle la nota previa.
+- **Sin notas**, `GradeEstimator` lanza una excepción. Hay que pasarle un 5.
 - **`strategy` puede ser `null`**: `strategy.equalsIgnoreCase("local")` fallaría. Se escribe al revés:
   `"local".equalsIgnoreCase(strategy)`.
 - **Falta `@Component`**: los tests con `new` pasan, pero Spring no puede crear los objetos y la aplicación no
@@ -39,12 +38,11 @@ Código completo en [solucion.patch](solucion.patch). Pasan los 12 tests del pro
 
 ## Tres tests de ejemplo
 
-`backend/src/test/java/es/uvigo/markpredictor/prediction/LocalPredictionAdapterTest.java`:
+`backend/src/test/java/edu/example/studentperformance/LocalPredictionAdapterTest.java`:
 
 ```java
-package es.uvigo.markpredictor.prediction;
+package edu.example.studentperformance;
 
-import es.uvigo.markpredictor.client.PredictionClient;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -57,14 +55,14 @@ class LocalPredictionAdapterTest {
     private final LocalPredictionAdapter adapter = new LocalPredictionAdapter();
 
     @Test
-    void traduceLosDatosYDevuelveLaNotaSobre100() {
-        // media 5 * 0.7 = 3.5 | 300 de 600 minutos = 1.5 | 20 % de ausencias = -0.4 | total 4.6 sobre 10
-        assertEquals(46.0, adapter.predict(5, 80, 9, null, "local", List.of(4.0, 6.0)).score());
+    void traduceLosDatosYDevuelveLaNotaSobre10() {
+        // media 50 * 0.7 = 35 | 300 de 600 minutos = 15 | total 50 sobre 100
+        assertEquals(5.0, adapter.predict(5, null, "local", List.of(4.0, 6.0)).predictedGrade());
     }
 
     @Test
-    void sinNotasUsaLaNotaPrevia() {
-        assertEquals(72.0, adapter.predict(10, 100, 6, null, "local", List.of()).score());
+    void sinNotasUsaUnCinco() {
+        assertEquals(6.5, adapter.predict(10, null, "local", List.of()).predictedGrade());
     }
 
     @Test

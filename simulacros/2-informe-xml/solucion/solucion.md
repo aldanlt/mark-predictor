@@ -1,6 +1,6 @@
 # Solución · Informe en XML
 
-Código completo en [solucion.patch](solucion.patch). Pasan los 12 tests del proyecto y los 16 de corrección.
+Código completo en [solucion.patch](solucion.patch). Pasan los 31 tests de Java del proyecto y los 16 de corrección.
 
 ## Patrones
 
@@ -31,10 +31,10 @@ Las tres primeras se han provocado a propósito y los tests de corrección las d
 
 ## Tres tests de ejemplo
 
-`backend/src/test/java/es/uvigo/markpredictor/report/XmlReportAdapterTest.java`:
+`backend/src/test/java/edu/example/studentperformance/XmlReportAdapterTest.java`:
 
 ```java
-package es.uvigo.markpredictor.report;
+package edu.example.studentperformance;
 
 import org.junit.jupiter.api.Test;
 
@@ -48,7 +48,7 @@ class XmlReportAdapterTest {
     private final XmlReportAdapter adapter = new XmlReportAdapter();
 
     private AcademicReport informe(String estudiante, String asignatura, Double nota) {
-        return new XmlReport(1L, estudiante, List.of(new EnrollmentRecord(asignatura, "2025/2026", 6, nota)));
+        return new XmlReport(1, estudiante, List.of(new EnrollmentRecord(asignatura, "2025/2026", 6, nota)));
     }
 
     @Test

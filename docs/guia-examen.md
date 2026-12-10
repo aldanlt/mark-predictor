@@ -15,27 +15,30 @@ Está dividida en **5 piezas** que se arrancan juntas con `docker compose up --b
 |-------|----------|------------|
 | Frontend | Las pantallas (HTML, CSS y JavaScript) | `frontend/` |
 | Backend Java | La API REST: recibe peticiones, comprueba los datos y los guarda | `backend/` |
-| Servicio de predicciones | Calcula la predicción (Python) | `prediction-service/main.py` |
+| Servicio de predicciones | Calcula la predicción (Python) | `prediction-service/app/main.py` |
 | Servicio de informes | Genera el informe CSV o JSON (Python) | `report-service/main.py` |
 | MySQL | La base de datos | `docker-compose.yml` |
 
 ### Las capas del backend
 
-Cada petición pasa siempre por las mismas carpetas, en este orden:
+Cada petición pasa siempre por las mismas clases, en este orden:
 
 ```
-controller  →  service  →  repository  →  model
-(recibe la     (comprueba    (lee y guarda   (las clases que
- petición)      las reglas)    en MySQL)       son tablas)
+Controller  →  Service  →  Repository  →  entidad
+(recibe la     (comprueba    (lee y guarda   (la clase que
+ petición)      las reglas)    en MySQL)       es una tabla)
 ```
 
-| Carpeta | Para qué sirve | Ejemplo |
+Todas están en la misma carpeta, `backend/src/main/java/edu/example/studentperformance/`, y en el mismo paquete, así que no
+hay que escribir `import` para usar nuestras clases.
+
+| Clase | Para qué sirve | Ejemplo |
 |---------|----------------|---------|
-| `model` | Clases que se guardan como tablas | `Student`, `Subject` |
-| `repository` | Leer y guardar en la base de datos | `SubjectRepository` |
-| `service` | Las reglas: «las horas no pueden ser negativas» | `SubjectService` |
-| `controller` | Las direcciones de la API (`/api/subjects`) | `SubjectController` |
-| `exception` | Los errores que se devuelven (400, 404, 409) | `BadRequestException` |
+| Entidad | Se guarda como tabla | `Student`, `Subject` |
+| `...Repository` | Leer y guardar en la base de datos | `SubjectRepository` |
+| `...Service` | Las reglas: «las horas no pueden ser negativas» | `SubjectService` |
+| `...Controller` | Las direcciones de la API (`/api/subjects`) | `SubjectController` |
+| `...Exception` | Los errores que se devuelven (400, 404, 409) | `BadRequestException` |
 
 ### Patrones de diseño (Práctica 7)
 
@@ -51,18 +54,18 @@ controller  →  service  →  repository  →  model
 
 ## 2. La receta: cómo añadir cualquier cosa
 
-Casi todos los ejercicios se resuelven repitiendo estos pasos:
+Si te dan un fichero para integrar, usa el [comodín](../simulacros/comodin.md). Para el resto, repite estos pasos:
 
-1. **model**: añadir el atributo (con su *getter* y su *setter*).
-2. **repository**: si necesitas una consulta nueva, añadir un método (`countBy...`, `existsBy...`).
-3. **service**: añadir la comprobación. Si algo está mal → `throw new BadRequestException("mensaje");`
-4. **controller**: si hace falta una dirección nueva, añadir un método con `@GetMapping`, `@PostMapping`…
+1. **Entidad**: añadir el atributo (con su *getter* y su *setter*).
+2. **Repository**: si necesitas una consulta nueva, añadir un método (`countBy...`, `existsBy...`).
+3. **Service**: añadir la comprobación. Si algo está mal → `throw new BadRequestException("mensaje");`
+4. **Controller**: si hace falta una dirección nueva, añadir un método con `@GetMapping`, `@PostMapping`…
 5. **Python**: solo si cambia un cálculo o un informe.
 6. **frontend**: añadir el campo en `index.html` y enviarlo desde `app.js`.
 7. **Probar**: `docker compose up --build` y abrir http://localhost:3000.
 
 > 💡 **Truco:** busca algo parecido que ya exista y cópialo. Por ejemplo, para crear una entidad nueva,
-> fíjate en cómo está hecha `Subject` (modelo, repositorio, servicio y controlador).
+> fíjate en cómo está hecha `Subject` (entidad, repositorio, servicio y controlador).
 
 ---
 
@@ -70,7 +73,7 @@ Casi todos los ejercicios se resuelven repitiendo estos pasos:
 
 ### Ejercicio 1: añadir los créditos de cada asignatura
 
-**`model/Subject.java`**: atributo nuevo con su *getter* y su *setter*:
+**`Subject.java`**: atributo nuevo con su *getter* y su *setter*:
 
 ```java
 private int credits;
@@ -79,12 +82,13 @@ public int getCredits() { return credits; }
 public void setCredits(int credits) { this.credits = credits; }
 ```
 
-**`service/SubjectService.java`**: comprobación dentro del método `create`:
+**`SubjectService.java`**: dentro de `copyValidated`, que se usa al crear y al modificar:
 
 ```java
-if (subject.getCredits() <= 0) {
+if (data.getCredits() <= 0) {
     throw new BadRequestException("Los créditos deben ser mayores que 0");
 }
+subject.setCredits(data.getCredits());   // junto a los otros set
 ```
 
 **`frontend/index.html`**: campo nuevo en el formulario de asignaturas:
@@ -112,18 +116,18 @@ const asignatura = {
 
 ### Ejercicio 2: un estudiante no puede tener más de 6 asignaturas en un curso
 
-**`repository/EnrollmentRepository.java`**: método nuevo con su consulta JPQL (en este proyecto Spring
+**`EnrollmentRepository.java`**: método nuevo con su consulta JPQL (en este proyecto Spring
 **no** crea la consulta a partir del nombre del método, porque usamos nuestro `JpaRepositoryBase` y no
 `JpaRepository` de Spring Data). Reutiliza el método privado `count` que ya existe en la clase:
 
 ```java
-public long countByStudentAndCourse(Long studentId, Long courseId) {
+public long countByStudentAndCourse(int studentId, int courseId) {
     return count("SELECT COUNT(e) FROM Enrollment e WHERE e.student.id = :a AND e.course.id = :b",
             studentId, courseId);
 }
 ```
 
-**`service/EnrollmentService.java`**: dentro de `enroll()`, antes de guardar:
+**`EnrollmentService.java`**: dentro de `enroll()`, antes de guardar:
 
 ```java
 long total = enrollmentRepository.countByStudentAndCourse(student.getId(), courseId);
@@ -138,10 +142,10 @@ if (total >= 6) {
 
 ### Ejercicio 3: mostrar la nota media de un estudiante
 
-**`service/EnrollmentService.java`**: recorre el historial y suma solo las notas que existen:
+**`EnrollmentService.java`**: recorre el historial y suma solo las notas que existen:
 
 ```java
-public double average(Long studentId) {
+public double average(int studentId) {
     double suma = 0;
     int cuantas = 0;
     for (Enrollment e : history(studentId)) {
@@ -157,11 +161,11 @@ public double average(Long studentId) {
 }
 ```
 
-**`controller/StudentController.java`**: dirección nueva `GET /api/students/{id}/average`:
+**`StudentController.java`**: dirección nueva `GET /api/students/{id}/average`:
 
 ```java
 @GetMapping("/{id}/average")
-public double average(@PathVariable Long id) {
+public double average(@PathVariable int id) {
     return enrollmentService.average(id);
 }
 ```
@@ -174,7 +178,7 @@ Para probarlo, abre en el navegador http://localhost:8080/api/students/1/average
 
 Hay que escribir el **mismo nombre** (`MUY_DIFICIL`) en los cuatro sitios:
 
-**`model/Difficulty.java`**
+**`Difficulty.java`**
 
 ```java
 public enum Difficulty {
@@ -185,7 +189,7 @@ public enum Difficulty {
 }
 ```
 
-**`prediction-service/main.py`**
+**`prediction-service/app/main.py`**
 
 ```python
 COEFICIENTES = {"FACIL": 1.2, "MEDIA": 1.0, "DIFICIL": 0.8, "MUY_DIFICIL": 0.6}
@@ -209,63 +213,57 @@ error `Data truncated for column 'difficulty'`.
 
 ---
 
-### Ejercicio 5: cambiar la fórmula de predicción
+### Ejercicio 5: cambiar cómo cuentan las notas anteriores
 
-Solo hay que tocar **Python** (`prediction-service/main.py`). Por ejemplo, si ahora la asistencia
-cuenta un 30 % y la nota previa un 20 %:
+Solo hay que tocar **Python** (`prediction-service/app/main.py`). Por ejemplo, si en la estrategia `historial` las notas pasan
+a contar un 50 %:
 
 ```python
-def formula_base(horas, asistencia, nota_previa):
-    return min(horas, 20) / 20 * 50 + asistencia / 100 * 30 + nota_previa / 10 * 20
+resultado["predicted_grade"] = limitar(0.5 * resultado["predicted_grade"] + 0.5 * media)
 ```
 
 ✅ Java no cambia: es la ventaja de tener el cálculo en un microservicio aparte.
+⚠️ Cambia también el valor esperado en `test_historial_tiene_en_cuenta_las_notas`.
 
 ---
 
-### Ejercicio 6: permitir eliminar estudiantes
+### Ejercicio 6: buscar estudiantes por nombre
 
-**`service/StudentService.java`**
-
-```java
-public void delete(Long id) {
-    findById(id);                    // lanza 404 si no existe
-    studentRepository.deleteById(id); // también se borran sus matrículas
-}
-```
-
-**`controller/StudentController.java`**
+**`StudentService.java`**
 
 ```java
-@DeleteMapping("/{id}")
-public void delete(@PathVariable Long id) {
-    studentService.delete(id);
+public List<Student> search(String text) {
+    List<Student> found = new ArrayList<>();
+    for (Student student : repository.findAll()) {
+        if (student.getName().toLowerCase().contains(text.toLowerCase())) {
+            found.add(student);
+        }
+    }
+    return found;
 }
 ```
 
-**`frontend/js/app.js`**: un botón en la tabla que llame a esta función:
+**`StudentController.java`**: dirección nueva `GET /api/students/search?name=ana`:
 
-```js
-function eliminarEstudiante(id) {
-    if (!confirm('¿Eliminar este estudiante?')) return;
-    intentar(async () => {
-        await api('/students/' + id, 'DELETE');
-        aviso('Estudiante eliminado');
-        await cargarTodo();
-    });
+```java
+@GetMapping("/search")
+public List<Student> search(@RequestParam String name) {
+    return studentService.search(name);
 }
 ```
+
+✅ Se puede probar sin MySQL, con `new StudentService(new StudentRepository(), null)`, como en `StudentServiceTest`.
 
 ---
 
 ### Ejercicio 7: añadir un informe en formato TXT (Factory + clase abstracta)
 
-**1. Nueva clase `report/TxtReport.java`** que hereda de la clase abstracta:
+**1. Nueva clase `TxtReport.java`** que hereda de la clase abstracta:
 
 ```java
 public class TxtReport extends AcademicReport {
 
-    public TxtReport(Long studentId, String studentName, List<EnrollmentRecord> enrollments) {
+    public TxtReport(int studentId, String studentName, List<EnrollmentRecord> enrollments) {
         super(studentId, studentName, enrollments);
     }
 
@@ -281,11 +279,10 @@ public class TxtReport extends AcademicReport {
 }
 ```
 
-**2. `report/ReportFactory.java`**: un `case` más en el `switch`:
+**2. `ReportFactory.java`**: un `case` más en el `switch`:
 
 ```java
-case "txt":
-    return new TxtReport(studentId, studentName, enrollments);
+case "txt" -> new TxtReport(studentId, studentName, enrollments);
 ```
 
 **3. `report-service/main.py`**: cómo se escribe el TXT:
@@ -297,9 +294,8 @@ def generar_txt(datos):
         texto += r.academic_year + " - " + r.name + ": " + str(r.score) + "\n"
     return texto
 
-# dentro de generar_informe(), junto a los otros if:
-if formato == "txt":
-    return Response(generar_txt(datos), media_type="text/plain; charset=utf-8")
+# una línea más en FORMATOS:
+    "txt": (generar_txt, "text/plain; charset=utf-8"),
 ```
 
 **4. `index.html`**: la opción en el formulario de informes:
@@ -309,7 +305,7 @@ if formato == "txt":
 ```
 
 ✅ **Cómo explicarlo en el examen:** gracias a la Factory, para añadir un formato solo se crea una
-subclase y se añade un `case`. La fachada, el adaptador y el controlador **no cambian**.
+subclase, se añade un `case` y, en Python, una función y una línea en `FORMATOS`. La fachada, el adaptador y el controlador **no cambian**.
 
 ---
 
@@ -318,13 +314,13 @@ subclase y se añade un `case`. La fachada, el adaptador y el controlador **no c
 | Necesito… | Escribo… |
 |-----------|----------|
 | Que una clase sea una tabla | `@Entity` |
-| La clave primaria autonumérica | `@Id` + `@GeneratedValue(strategy = GenerationType.IDENTITY)` |
+| La clave primaria autonumérica | `extends BaseEntity` |
 | Que un campo no se repita | `@Column(unique = true)` |
 | Relación «muchos a uno» (muchas matrículas → un estudiante) | `@ManyToOne` |
 | Relación «uno a muchos» (un estudiante → muchas matrículas) | `@OneToMany(mappedBy = "student")` |
 | Que un campo no salga en el JSON | `@JsonIgnore` |
 | Una clase controlador | `@RestController` + `@RequestMapping("/api/...")` |
-| Leer datos de la URL `/students/5` | `@PathVariable Long id` |
+| Leer datos de la URL `/students/5` | `@PathVariable int id` |
 | Leer el JSON que envía el formulario | `@RequestBody Subject subject` |
 | Leer `?format=csv` | `@RequestParam String format` |
 

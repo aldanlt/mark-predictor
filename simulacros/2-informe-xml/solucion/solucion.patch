@@ -1,8 +1,8 @@
-diff --git a/backend/src/main/java/es/uvigo/markpredictor/report/ReportFactory.java b/backend/src/main/java/es/uvigo/markpredictor/report/ReportFactory.java
-index 50e8264..d6f1e98 100644
---- a/backend/src/main/java/es/uvigo/markpredictor/report/ReportFactory.java
-+++ b/backend/src/main/java/es/uvigo/markpredictor/report/ReportFactory.java
-@@ -8,7 +8,7 @@ import java.util.List;
+diff --git a/backend/src/main/java/edu/example/studentperformance/ReportFactory.java b/backend/src/main/java/edu/example/studentperformance/ReportFactory.java
+index 0c5ec44..9692303 100644
+--- a/backend/src/main/java/edu/example/studentperformance/ReportFactory.java
++++ b/backend/src/main/java/edu/example/studentperformance/ReportFactory.java
+@@ -7,7 +7,7 @@ import java.util.List;
  /**
   * PATRÓN FACTORY (P7 · HU-04).
   *
@@ -11,33 +11,29 @@ index 50e8264..d6f1e98 100644
   * Así, quien pide un informe no necesita saber que existen CsvReport o JsonReport.
   */
  @Component
-@@ -17,15 +17,17 @@ public class ReportFactory {
-     public AcademicReport createReport(String format, Long studentId, String studentName,
+@@ -16,12 +16,13 @@ public class ReportFactory {
+     public AcademicReport createReport(String format, int studentId, String studentName,
                                         List<EnrollmentRecord> enrollments) {
          if (format == null) {
 -            throw new BadRequestException("Hay que indicar el formato del informe (csv o json)");
 +            throw new BadRequestException("Hay que indicar el formato del informe (csv, json o xml)");
          }
-         switch (format.toLowerCase()) {
-             case "csv":
-                 return new CsvReport(studentId, studentName, enrollments);
-             case "json":
-                 return new JsonReport(studentId, studentName, enrollments);
-+            case "xml":
-+                return new XmlReport(studentId, studentName, enrollments);
-             default:
--                throw new BadRequestException("Formato '" + format + "' no admitido. Usa csv o json");
-+                throw new BadRequestException("Formato '" + format + "' no admitido. Usa csv, json o xml");
-         }
+         return switch (format.toLowerCase()) {
+             case "csv" -> new CsvReport(studentId, studentName, enrollments);
+             case "json" -> new JsonReport(studentId, studentName, enrollments);
+-            default -> throw new BadRequestException("Formato '" + format + "' no admitido. Usa csv o json");
++            case "xml" -> new XmlReport(studentId, studentName, enrollments);
++            default -> throw new BadRequestException("Formato '" + format + "' no admitido. Usa csv, json o xml");
+         };
      }
  }
-diff --git a/backend/src/main/java/es/uvigo/markpredictor/report/ReportGeneratorRouter.java b/backend/src/main/java/es/uvigo/markpredictor/report/ReportGeneratorRouter.java
+diff --git a/backend/src/main/java/edu/example/studentperformance/ReportGeneratorRouter.java b/backend/src/main/java/edu/example/studentperformance/ReportGeneratorRouter.java
 new file mode 100644
-index 0000000..6decd77
+index 0000000..e6b773e
 --- /dev/null
-+++ b/backend/src/main/java/es/uvigo/markpredictor/report/ReportGeneratorRouter.java
++++ b/backend/src/main/java/edu/example/studentperformance/ReportGeneratorRouter.java
 @@ -0,0 +1,30 @@
-+package es.uvigo.markpredictor.report;
++package edu.example.studentperformance;
 +
 +import org.springframework.context.annotation.Primary;
 +import org.springframework.stereotype.Component;
@@ -67,19 +63,19 @@ index 0000000..6decd77
 +        return generator.generate(report);
 +    }
 +}
-diff --git a/backend/src/main/java/es/uvigo/markpredictor/report/XmlReport.java b/backend/src/main/java/es/uvigo/markpredictor/report/XmlReport.java
+diff --git a/backend/src/main/java/edu/example/studentperformance/XmlReport.java b/backend/src/main/java/edu/example/studentperformance/XmlReport.java
 new file mode 100644
-index 0000000..9d45d5c
+index 0000000..e955129
 --- /dev/null
-+++ b/backend/src/main/java/es/uvigo/markpredictor/report/XmlReport.java
++++ b/backend/src/main/java/edu/example/studentperformance/XmlReport.java
 @@ -0,0 +1,20 @@
-+package es.uvigo.markpredictor.report;
++package edu.example.studentperformance;
 +
 +import java.util.List;
 +
 +public class XmlReport extends AcademicReport {
 +
-+    public XmlReport(Long studentId, String studentName, List<EnrollmentRecord> enrollments) {
++    public XmlReport(int studentId, String studentName, List<EnrollmentRecord> enrollments) {
 +        super(studentId, studentName, enrollments);
 +    }
 +
@@ -93,15 +89,14 @@ index 0000000..9d45d5c
 +        return "application/xml; charset=UTF-8";
 +    }
 +}
-diff --git a/backend/src/main/java/es/uvigo/markpredictor/report/XmlReportAdapter.java b/backend/src/main/java/es/uvigo/markpredictor/report/XmlReportAdapter.java
+diff --git a/backend/src/main/java/edu/example/studentperformance/XmlReportAdapter.java b/backend/src/main/java/edu/example/studentperformance/XmlReportAdapter.java
 new file mode 100644
-index 0000000..2e30f84
+index 0000000..9eb8f97
 --- /dev/null
-+++ b/backend/src/main/java/es/uvigo/markpredictor/report/XmlReportAdapter.java
-@@ -0,0 +1,57 @@
-+package es.uvigo.markpredictor.report;
++++ b/backend/src/main/java/edu/example/studentperformance/XmlReportAdapter.java
+@@ -0,0 +1,56 @@
++package edu.example.studentperformance;
 +
-+import es.uvigo.markpredictor.external.XmlExporter;
 +import org.springframework.stereotype.Component;
 +
 +import java.util.List;

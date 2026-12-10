@@ -75,10 +75,16 @@ def generar_json(datos: DatosInforme) -> str:
     return json.dumps(informe, ensure_ascii=False, indent=2)
 
 
+# Para añadir un formato basta con escribir su función y añadirla aquí
+FORMATOS = {
+    "csv": (generar_csv, "text/csv; charset=utf-8"),
+    "json": (generar_json, "application/json; charset=utf-8"),
+}
+
+
 @app.post("/reports/{formato}")
 def generar_informe(formato: str, datos: DatosInforme):
-    if formato == "csv":
-        return Response(generar_csv(datos), media_type="text/csv; charset=utf-8")
-    if formato == "json":
-        return Response(generar_json(datos), media_type="application/json; charset=utf-8")
-    raise HTTPException(status_code=400, detail="Formato no admitido: usa csv o json")
+    if formato not in FORMATOS:
+        raise HTTPException(status_code=400, detail="Formato no admitido: usa " + " o ".join(FORMATOS))
+    generar, tipo = FORMATOS[formato]
+    return Response(generar(datos), media_type=tipo)

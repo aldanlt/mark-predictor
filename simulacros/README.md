@@ -10,8 +10,11 @@ que integrarlo sin romper los tests que ya existen y hay que **escribir 2 o 3 te
 | [2 · Informe XML](2-informe-xml/enunciado.md) | Un formato de informe generado en Java | Java | Alta |
 | [3 · Tendencia](3-tendencia/enunciado.md) | Una estrategia nueva y una sección nueva del informe | Python y Java | Media |
 
-Son invención nuestra a partir de lo que ha contado el profesor: **no son el examen**. Empieza por leer el
-ejemplo resuelto y después haz los simulacros en orden.
+Son invención nuestra a partir de lo que ha contado el profesor: **no son el examen**. Orden recomendado:
+
+1. [Comodín](comodin.md): la estructura que sirve para cualquier funcionalidad.
+2. [Ejemplo de las becas](0-ejemplo-resuelto.md) y [cuatro ejemplos más](ejemplos-resueltos.md), ya resueltos.
+3. Los simulacros 1, 2 y 3, sin mirar la solución.
 
 Los simulacros 1, 2 y 3 tienen tres carpetas: `dado` (lo que te dan), `correccion` (tests para comprobar tu solución **al
 terminar**) y `solucion`.

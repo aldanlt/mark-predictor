@@ -58,5 +58,37 @@ services:
     depends_on:
       - backend
 
+  # --- Práctica 9: pruebas unitarias (perfil "tests": no arrancan con docker compose up) ---
+  # No usan MySQL ni los microservicios: cada contenedor ejecuta los tests de una carpeta y se borra (--rm).
+  java-test:
+    image: maven:3.9-eclipse-temurin-21
+    working_dir: /app
+    volumes:
+      - ./backend:/app
+      - maven-cache:/root/.m2      # las dependencias de Maven se descargan una sola vez
+    command: mvn -B test
+    profiles: [tests]
+
+  python-test:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - ./prediction-service:/app
+    command: >-
+      sh -c "pip install --no-cache-dir -r requirements-dev.txt
+      && PYTHONPATH=. pytest -v"
+    profiles: [tests]
+
+  python-reports-test:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - ./report-service:/app
+    command: >-
+      sh -c "pip install --no-cache-dir -r requirements-dev.txt
+      && PYTHONPATH=. pytest -v"
+    profiles: [tests]
+
 volumes:
   mysql-data:
+  maven-cache:

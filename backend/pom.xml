@@ -37,7 +37,13 @@
             <artifactId>mysql-connector-j</artifactId>
             <scope>runtime</scope>
         </dependency>
-        <!-- Tests (JUnit) -->
+        <!-- Base de datos en memoria SOLO para probar los repositorios (P9): los tests no usan MySQL -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Tests (JUnit 5 + Mockito vienen en spring-boot-starter-test) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

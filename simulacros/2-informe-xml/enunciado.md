@@ -1,11 +1,11 @@
 # Simulacro 2 · Informe en XML
 
 La universidad exige poder exportar el historial de un estudiante en XML. Se dispone de un generador escrito en Java
-(`external/XmlExporter.java`). El XML tiene que generarse **en Java**; CSV y JSON se siguen generando en Python.
+(`XmlExporter.java`). El XML tiene que generarse **en Java**; CSV y JSON se siguen generando en Python.
 
 ## Se entrega
 
-`external/XmlExporter.java`. **No se puede modificar.**
+`XmlExporter.java`. **No se puede modificar.**
 
 ## Se pide
 

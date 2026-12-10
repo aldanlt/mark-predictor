@@ -74,7 +74,7 @@ HU-01 (Course) ──► HU-02 (Enrollment+grade) ──► HU-06 (Facade + UI) 
   → `student/records/name/academic_year/score`.
 
 ### HU-06 · `AcademicReportFacade`
-- T-25 Fachada con `generateReport(studentId, format)` que coordina repositorios, factoría y adaptador.
+- T-25 Fachada con `generateReport(studentId, format, extras)` que coordina repositorios, factoría y adaptador.
 - T-26 `GET /api/reports/students/{id}?format=csv|json` (el controlador solo llama a la fachada).
 - T-27 Errores: estudiante inexistente (404), formato no admitido (400), fallo del microservicio (503).
 - T-28 Pestaña "Informes": seleccionar estudiante y formato y descargar.
@@ -104,7 +104,7 @@ classDiagram
 
     class AcademicReport {
         <<abstract>>
-        -Long studentId
+        -int studentId
         -String studentName
         -List~EnrollmentRecord~ enrollments
         +getFileName() String
@@ -134,7 +134,7 @@ classDiagram
     ReportServiceAdapter --> ReportServiceClient : adapta
 
     class AcademicReportFacade {
-        +generateReport(studentId, format) GeneratedReport
+        +generateReport(studentId, format, extras) GeneratedReport
     }
     AcademicReportFacade --> StudentService
     AcademicReportFacade --> EnrollmentService
@@ -145,11 +145,11 @@ classDiagram
 
 | Patrón | Clase(s) | Problema que resuelve |
 |--------|----------|-----------------------|
-| Singleton | `config/AppConfig` | Direcciones, puertos y contraseñas en un único sitio, en lugar de repetidos en varias clases. |
-| Clase abstracta | `report/AcademicReport` | Datos y comportamiento comunes (estudiante, matrículas, nombre de fichero) definidos una vez. |
-| Factory | `report/ReportFactory` | Los clientes piden un formato (`"csv"`) sin conocer `CsvReport`/`JsonReport`. |
-| Adapter | `report/ReportServiceAdapter` | El modelo Java (`studentId`, `enrollments`, `subject`, `course`, `grade`) no coincide con el del microservicio (`student`, `records`, `name`, `academic_year`, `score`). |
-| Facade | `report/AcademicReportFacade` | El controlador REST hace una sola llamada en lugar de coordinar 8 pasos y 4 componentes. |
+| Singleton | `AppConfig` | Direcciones, puertos y contraseñas en un único sitio, en lugar de repetidos en varias clases. |
+| Clase abstracta | `AcademicReport` | Datos y comportamiento comunes (estudiante, matrículas, nombre de fichero) definidos una vez. |
+| Factory | `ReportFactory` | Los clientes piden un formato (`"csv"`) sin conocer `CsvReport`/`JsonReport`. |
+| Adapter | `ReportServiceAdapter` | El modelo Java (`studentId`, `enrollments`, `subject`, `course`, `grade`) no coincide con el del microservicio (`student`, `records`, `name`, `academic_year`, `score`). |
+| Facade | `AcademicReportFacade` | El controlador REST hace una sola llamada en lugar de coordinar 8 pasos y 4 componentes. |
 
 ## 5. Revisión al final de la sesión (plantilla)
 

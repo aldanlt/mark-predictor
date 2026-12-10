@@ -62,7 +62,7 @@ HU-05 (MySQL) ──► HU-01 (asignaturas API) ──► HU-03 (interfaz asigna
 
 ### HU-02 · Predicción por dificultad
 - T-18 (Python) Tabla de coeficientes 1,2 / 1,0 / 0,8 en `POST /predict` (campo `difficulty`).
-- T-19 (Python) Limitar el resultado al rango 0-100 del predictor y tests con pytest.
+- T-19 (Python) Limitar el resultado al rango 0-10 del predictor y tests con pytest.
 - T-20 (Java) Ampliar `PredictionClient` para enviar la dificultad de la asignatura.
 - T-21 (Java) Endpoint `GET /api/students/{id}/predictions` (una predicción por asignatura cursada).
 - T-22 (Frontend) Panel de predicción con la predicción general y la de cada asignatura.

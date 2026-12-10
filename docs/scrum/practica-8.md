@@ -32,7 +32,7 @@ HU-02 (Strategy)   ──► HU-04 (el decorador de predicciones usa la estrateg
 ## 2. Tareas técnicas
 
 ### HU-01 · Repository
-- T-01 Interfaz genérica `Repository<T, ID>` con `save`, `findById`, `findAll`, `update` y `deleteById`.
+- T-01 Interfaz genérica `Repository<T, ID>` con `findAll`, `findById`, `create`, `update` y `delete`.
 - T-02 Clase base `JpaRepositoryBase<T>` que implementa el CRUD con JPA (`EntityManager`).
 - T-03 Repositorios `StudentRepository`, `SubjectRepository`, `CourseRepository` y `EnrollmentRepository`
   con sus consultas propias.
@@ -55,7 +55,7 @@ HU-02 (Strategy)   ──► HU-04 (el decorador de predicciones usa la estrateg
 - T-16 `ActivityLogObserver`: guarda el historial de actividad y lo escribe en el log.
 - T-17 Publicar eventos en `EnrollmentService` solo cuando la operación termina bien.
 - T-18 `GET /api/notifications` y `GET /api/activity`, ordenados del más reciente al más antiguo.
-- T-19 (Web) Pestaña «Notificaciones».
+- T-19 (Web) Pestaña «Notifications».
 
 ### HU-04 · Decorator
 - T-20 Método `getExtraSections()` en `AcademicReport` (vacío en el informe básico).
@@ -79,18 +79,19 @@ HU-02 (Strategy)   ──► HU-04 (el decorador de predicciones usa la estrateg
 classDiagram
     class Repository~T, ID~ {
         <<interface>>
-        +save(T) T
-        +findById(ID) Optional~T~
         +findAll() List~T~
-        +update(T) T
-        +deleteById(ID)
+        +findById(ID) T
+        +create(T) T
+        +update(ID, T) T
+        +delete(ID) boolean
     }
     class JpaRepositoryBase~T~ {
         <<abstract>>
         #EntityManager entityManager
     }
     Repository <|.. JpaRepositoryBase
-    JpaRepositoryBase <|-- StudentRepository
+    Repository <|.. StudentRepository
+    StudentRepository <|-- JpaStudentRepository
     JpaRepositoryBase <|-- SubjectRepository
     JpaRepositoryBase <|-- CourseRepository
     JpaRepositoryBase <|-- EnrollmentRepository
@@ -143,10 +144,10 @@ classDiagram
 
 | Patrón | Dónde | Problema que resuelve |
 |--------|-------|-----------------------|
-| Repository | `repository/` | Los servicios acceden a los datos sin saber nada de SQL ni de MySQL. |
-| Strategy | `prediction-service/main.py` | Varias fórmulas de predicción intercambiables, elegidas por nombre. |
-| Observer | `event/` | Quien registra una nota no depende de quién quiere enterarse. |
-| Decorator | `report/ReportDecorator` y subclases | Añadir secciones al informe en cualquier combinación sin una clase por combinación. |
+| Repository | `Repository` y sus implementaciones | Los servicios acceden a los datos sin saber nada de SQL ni de MySQL. |
+| Strategy | `prediction-service/app/main.py` | Varias fórmulas de predicción intercambiables, elegidas por nombre. |
+| Observer | `AcademicEventPublisher` y sus observadores | Quien registra una nota no depende de quién quiere enterarse. |
+| Decorator | `ReportDecorator` y subclases | Añadir secciones al informe en cualquier combinación sin una clase por combinación. |
 
 ## 5. Revisión al final de la sesión (plantilla)
 

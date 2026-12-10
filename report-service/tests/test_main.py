@@ -38,7 +38,7 @@ def test_formato_no_admitido():
 EXTRAS = {
     "statistics": {"total_enrollments": 3, "passed": 1, "failed": 1, "average_grade": 4.85},
     "predictions": [{"subject": "Algoritmos", "academic_year": "2025/2026", "strategy": "dificultad",
-                     "predicted_score": 41.2}],
+                     "predicted_grade": 6.4}],
 }
 
 
@@ -50,11 +50,11 @@ def test_informe_basico_sin_extras_no_cambia():
 def test_json_con_extras():
     informe = json.loads(client.post("/reports/json", json={**DATOS, "extras": EXTRAS}).text)
     assert informe["statistics"]["passed"] == 1
-    assert informe["predictions"][0]["predicted_score"] == 41.2
+    assert informe["predictions"][0]["predicted_grade"] == 6.4
 
 
 def test_csv_con_extras():
     texto = client.post("/reports/csv", json={**DATOS, "extras": EXTRAS}).text
     assert "Estadísticas académicas" in texto
     assert "average_grade,4.85" in texto
-    assert "subject,academic_year,strategy,predicted_score" in texto
+    assert "subject,academic_year,strategy,predicted_grade" in texto

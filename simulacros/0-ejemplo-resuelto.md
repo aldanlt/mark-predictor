@@ -5,17 +5,17 @@ Un ejemplo corto de principio a fin, para ver cómo se trabaja antes de hacer lo
 ## Enunciado
 
 El informe de un estudiante tiene que poder indicar si le corresponde una beca. Se entrega la clase
-`external/ScholarshipCalculator.java`, que **no se puede modificar**.
+`ScholarshipCalculator.java`, que **no se puede modificar**.
 
 1. Crea `ScholarshipDecorator`, que añade al informe una sección `scholarship` con un dato, `result`: `SIN BECA`, `PARCIAL`
    o `COMPLETA`. Si el estudiante no tiene ninguna nota, `SIN DATOS`.
-2. La sección es opcional: solo aparece si la petición lleva `scholarship=true`.
+2. La sección es opcional: solo aparece si la petición lleva `extras=scholarship`.
 3. Los tests que ya existían tienen que seguir pasando. Escribe 2 o 3 tests propios.
 
 ### Fichero que se entrega
 
 ```java
-package es.uvigo.markpredictor.external;
+package edu.example.studentperformance;
 
 /** Calculadora de becas de otra empresa. NO SE PUEDE MODIFICAR. */
 public final class ScholarshipCalculator {
@@ -55,12 +55,10 @@ no encaja con nuestros datos, así que el decorador hace también de **Adapter**
 
 ### 2. Crear el decorador
 
-`report/ScholarshipDecorator.java`, tomando como modelo `StatisticsDecorator`:
+`ScholarshipDecorator.java`, tomando como modelo `StatisticsDecorator`:
 
 ```java
-package es.uvigo.markpredictor.report;
-
-import es.uvigo.markpredictor.external.ScholarshipCalculator;
+package edu.example.studentperformance;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -84,7 +82,7 @@ public class ScholarshipDecorator extends ReportDecorator {
 
     @Override
     protected Object buildSection() {
-        // 1. Traducir la entrada: solo las matrículas con nota, y de 0-10 a 0-100
+        // 1. Proteger: fuera las matrículas sin nota, y tiene que quedar alguna
         List<Double> grades = new ArrayList<>();
         for (EnrollmentRecord e : getEnrollments()) {
             if (e.grade() != null) {
@@ -94,49 +92,36 @@ public class ScholarshipDecorator extends ReportDecorator {
         if (grades.isEmpty()) {
             return Map.of("result", "SIN DATOS");
         }
+        // 2. Traducir la entrada: de 0-10 a 0-100
         double[] marks = new double[grades.size()];
         for (int i = 0; i < marks.length; i++) {
             marks[i] = grades.get(i) * 10;
         }
-
-        // 2. Llamar a la clase dada y 3. traducir la salida: de 0, 1 o 2 a un texto
-        return Map.of("result", RESULTS[calculator.evaluate(marks)]);
+        // 3. Llamar
+        int result = calculator.evaluate(marks);
+        // 4. Traducir la salida: de 0, 1 o 2 a un texto
+        return Map.of("result", RESULTS[result]);
     }
 }
 ```
 
 ### 3. Conectarlo
 
-En `report/AcademicReportFacade.java`, un parámetro más al final, `boolean scholarship`, y después del `if (summary)`:
+Una línea en el `switch` de `AcademicReportFacade.decorate`:
 
 ```java
-        if (scholarship) {
-            report = new ScholarshipDecorator(report);
-        }
+            case "scholarship" -> new ScholarshipDecorator(report);
 ```
 
-El método corto tiene que pasar un `false` más:
-
-```java
-        return generateReport(studentId, format, false, false, false, false);
-```
-
-En `controller/ReportController.java`, otro parámetro, que se pasa a la fachada:
-
-```java
-                                           @RequestParam(defaultValue = "false") boolean scholarship) {
-        GeneratedReport report = reportFacade.generateReport(studentId, format, statistics, predictions,
-                summary, scholarship);
-```
-
-Python no cambia: el servicio de informes ya escribe cualquier sección que reciba.
+El controlador no cambia, porque ya recibe la lista `extras`. Python tampoco: el servicio de informes escribe cualquier
+sección que reciba.
 
 ### 4. Escribir los tests
 
-`backend/src/test/java/es/uvigo/markpredictor/report/ScholarshipDecoratorTest.java`:
+`backend/src/test/java/edu/example/studentperformance/ScholarshipDecoratorTest.java`:
 
 ```java
-package es.uvigo.markpredictor.report;
+package edu.example.studentperformance;
 
 import org.junit.jupiter.api.Test;
 
@@ -153,7 +138,7 @@ class ScholarshipDecoratorTest {
         for (Double nota : notas) {
             matriculas.add(new EnrollmentRecord("Asignatura", "2025/2026", 5, nota));
         }
-        AcademicReport informe = new CsvReport(1L, "Ana", matriculas);
+        AcademicReport informe = new CsvReport(1, "Ana", matriculas);
         return new ScholarshipDecorator(informe).getExtraSections().get("scholarship");
     }
 

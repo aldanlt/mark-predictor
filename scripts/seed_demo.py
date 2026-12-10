@@ -59,7 +59,7 @@ students = {s["name"]: s for s in call("GET", "/students")}
 
 if "Ana Martínez" not in students:
     ana = call("POST", "/students", {
-        "name": "Ana Martínez", "studyHours": 10, "attendance": 85, "previousGrade": 6.5,
+        "name": "Ana Martínez", "studyHours": 4,
         "courseId": courses["2024/2025"]["id"],
         "subjects": [{"subjectId": ids["Algoritmos"], "studyHours": 3}],
     })
@@ -73,10 +73,10 @@ if "Ana Martínez" not in students:
 
 if "Bruno López" not in students:
     call("POST", "/students", {
-        "name": "Bruno López", "studyHours": 15, "attendance": 95, "previousGrade": 8,
+        "name": "Bruno López", "studyHours": 5,
         "courseId": courses["2025/2026"]["id"],
         "subjects": [
-            {"subjectId": ids["Bases de Datos"], "studyHours": 8},
+            {"subjectId": ids["Bases de Datos"], "studyHours": 5},
             {"subjectId": ids["Inglés Técnico"], "studyHours": 2},
         ],
     })

@@ -77,9 +77,9 @@ function estado(nota) {
     return nota >= 5 ? '<span class="badge FACIL">Aprobado</span>' : '<span class="badge DIFICIL">Suspenso</span>';
 }
 
-/** Barra horizontal que representa una puntuación de 0 a 100. */
-function barra(puntos) {
-    return `<div class="score-bar"><span style="width:${puntos}%"></span></div>`;
+/** Barra horizontal que representa una nota de 0 a 10. */
+function barra(nota) {
+    return `<div class="score-bar"><span style="width:${nota * 10}%"></span></div>`;
 }
 
 /** Fecha 2025-09-01 -> 1/9/2025 */
@@ -168,8 +168,7 @@ function pintarEstudiantes() {
         ? estudiantes.map((e) => `
             <tr>
                 <td>${esc(e.name)}</td>
-                <td>${e.attendance} %</td>
-                <td>${e.previousGrade}</td>
+                <td>${e.studyHours}</td>
                 <td><div class="chips">${e.enrollments.map((m) =>
                     `<span class="chip">${esc(m.subject.name)} · ${esc(m.course.name)} · ${m.studyHours} h</span>`).join('')}</div></td>
                 <td class="actions stack">
@@ -178,7 +177,7 @@ function pintarEstudiantes() {
                     <button type="button" class="danger small" onclick="eliminarEstudiante(${e.id})">Eliminar</button>
                 </td>
             </tr>`).join('')
-        : filaVacia(5, 'Todavía no hay estudiantes registrados');
+        : filaVacia(4, 'Todavía no hay estudiantes registrados');
 }
 
 /** Rellena los desplegables de cursos y estudiantes, sin perder lo que estaba elegido. */
@@ -247,8 +246,6 @@ document.getElementById('form-estudiante').addEventListener('submit', (evento) =
     const estudiante = {
         name: form.elements.name.value,
         studyHours: Number(form.elements.studyHours.value),
-        attendance: Number(form.elements.attendance.value),
-        previousGrade: Number(form.elements.previousGrade.value),
         courseId: form.elements.courseId.value ? Number(form.elements.courseId.value) : null,
         subjects: seleccionadas,
     };
@@ -273,8 +270,6 @@ function editarEstudiante(id) {
     form.elements.id.value = estudiante.id;
     form.elements.name.value = estudiante.name;
     form.elements.studyHours.value = estudiante.studyHours;
-    form.elements.attendance.value = estudiante.attendance;
-    form.elements.previousGrade.value = estudiante.previousGrade;
     // Al editar solo se cambian los datos personales; las matrículas van en su pestaña
     document.getElementById('estudiante-matricula').hidden = true;
     document.getElementById('titulo-estudiante').textContent = 'Editar estudiante ' + estudiante.name;
@@ -308,7 +303,7 @@ function eliminarEstudiante(id) {
 /** Muestra las predicciones con la estrategia elegida (por defecto, "dificultad"). */
 function verPrediccion(estudianteId, estrategia = 'dificultad') {
     intentar(async () => {
-        const general = await api(`/students/${estudianteId}/prediction?strategy=${estrategia}`);
+        const general = await api(`/students/${estudianteId}/prediction`);
         const porMatricula = await api(`/students/${estudianteId}/predictions?strategy=${estrategia}`);
         const estudiante = estudiantes.find((e) => e.id === estudianteId);
 
@@ -323,24 +318,24 @@ function verPrediccion(estudianteId, estrategia = 'dificultad') {
                 <td>${p.studyHours}</td>
                 <td>${p.base}</td>
                 <td>× ${p.coefficient}</td>
-                <td><strong>${p.score}</strong></td>
-                <td>${barra(p.score)}</td>
+                <td><strong>${p.predictedGrade}</strong></td>
+                <td>${barra(p.predictedGrade)}</td>
                 <td>${p.grade ?? '—'}</td>
             </tr>`).join('');
 
         const panel = document.getElementById('panel-prediccion');
         panel.innerHTML = `
             <h2>Predicción de ${esc(estudiante.name)}</h2>
+            <p class="hint">Predicción general según sus ${general.studyHours} horas de estudio (de 0 a 10)</p>
+            <p class="score-big">${general.predictedGrade}</p>
+            <h3>Predicción por matrícula</h3>
+            ${porMatricula.length ? `
             <div class="strategy-row">
                 <label>Estrategia de predicción
                     <select onchange="verPrediccion(${estudianteId}, this.value)">${opciones}</select>
                 </label>
-                <span class="badge">Calculada con: ${ESTRATEGIAS[general.strategy]}</span>
+                <span class="badge">Calculada con: ${ESTRATEGIAS[porMatricula[0].strategy]}</span>
             </div>
-            <p class="hint">Predicción general (escala 0-100)</p>
-            <p class="score-big">${general.score}</p>
-            <h3>Predicción por matrícula</h3>
-            ${porMatricula.length ? `
             <table>
                 <thead><tr><th>Curso</th><th>Asignatura</th><th>Dificultad</th><th>Horas</th><th>Base</th>
                 <th>Coef.</th><th>Predicción</th><th></th><th>Nota real</th></tr></thead>
@@ -559,12 +554,10 @@ document.getElementById('form-informe').addEventListener('submit', (evento) => {
     const estudianteId = form.elements.studentId.value;
     const formato = form.elements.format.value;
     // P8 · HU-04: cada casilla activa un decorador en el backend
-    const opciones = `&statistics=${form.elements.statistics.checked}`
-        + `&predictions=${form.elements.predictions.checked}`
-        + `&summary=${form.elements.summary.checked}`;
+    const extras = [...form.querySelectorAll('[name="extras"]:checked')].map((casilla) => casilla.value).join(',');
 
     intentar(async () => {
-        const respuesta = await fetch(`${API}/reports/students/${estudianteId}?format=${formato}${opciones}`);
+        const respuesta = await fetch(`${API}/reports/students/${estudianteId}?format=${formato}&extras=${extras}`);
         if (!respuesta.ok) {
             const error = await respuesta.json().catch(() => ({}));
             throw new Error(error.error || 'No se pudo generar el informe');

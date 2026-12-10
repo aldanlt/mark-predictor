@@ -45,8 +45,9 @@ solo hay que tocar `prediction-service`.
 3. `StudentController` recibe la petición y llama a `PredictionService`.
 4. `PredictionService` pide a la base de datos las matrículas del estudiante.
 5. Para cada matrícula, `PredictionClient` envía al servicio Python:
-   `{"study_hours": 6, "attendance": 85, "previous_grade": 6.5, "difficulty": "DIFICIL"}`
-6. El **servicio Python** calcula y responde: `{"base": 51.5, "coefficient": 0.8, "score": 41.2}`.
+   `{"study_hours": 6, "difficulty": "DIFICIL", "grades": [3.5, 8.4]}`
+6. El **servicio Python** calcula y responde:
+   `{"strategy": "dificultad", "base": 9.0, "coefficient": 0.8, "predicted_grade": 7.2}`.
 7. El backend junta todos los resultados y los devuelve como JSON.
 8. El frontend pinta la tabla.
 
@@ -54,20 +55,21 @@ solo hay que tocar `prediction-service`.
 
 ## 4. El backend Java por capas
 
-Todo está en `backend/src/main/java/es/uvigo/markpredictor/`:
+Todo está en una sola carpeta y un solo paquete, `backend/src/main/java/edu/example/studentperformance/`. Así no hacen falta `import` entre
+nuestras clases. El final del nombre dice qué hace cada una:
 
-| Carpeta | Qué contiene | Ejemplo |
+| Termina en… | Qué hace | Ejemplo |
 |---------|--------------|---------|
-| `model` | Las **entidades**: clases que se guardan en la base de datos (`@Entity`) | `Student`, `Subject`, `Course`, `Enrollment` |
-| `repository` | Clases que leen y guardan en MySQL (patrón Repository, P8) | `EnrollmentRepository.findByStudentId` |
-| `service` | Las **reglas de negocio** (validaciones, comprobaciones) | «no se puede borrar un curso con matrículas» |
-| `controller` | Las **rutas de la API REST** (`@GetMapping`, `@PostMapping`…) | `GET /api/students` |
-| `dto` | Objetos con los datos que llegan de un formulario | `StudentRequest` |
-| `client` | Clases que llaman a los microservicios Python | `PredictionClient` |
-| `report` | Todo lo de los informes (los patrones de la P7) | `ReportFactory` |
-| `event` | Eventos y observadores de las notificaciones (patrón Observer, P8) | `NotificationObserver` |
-| `exception` | Errores propios y `ErrorHandler`, que los convierte en respuestas HTTP | `NotFoundException` → 404 |
-| `config` | Configuración (`AppConfig`, conexión a MySQL) | |
+| (nada) | **Entidades**: clases que se guardan como tablas (`@Entity`) | `Student`, `Subject`, `Course`, `Enrollment` |
+| `Repository` | Lee y guarda en MySQL (patrón Repository, P8) | `EnrollmentRepository.findByStudentId` |
+| `Service` | Las **reglas de negocio** | «no se puede borrar un curso con matrículas» |
+| `Controller` | Las **rutas de la API REST** (`@GetMapping`, `@PostMapping`…) | `GET /api/students` |
+| `Request` | Datos que llegan de un formulario | `StudentRequest` |
+| `Client` | Llama a los microservicios Python | `PredictionClient` |
+| `Report`, `Decorator`, `Factory` | Los informes (patrones de la P7 y la P8) | `ReportFactory` |
+| `Observer` | Reacciona a los eventos (patrón Observer, P8) | `NotificationObserver` |
+| `Exception` | Errores propios; `ErrorHandler` los convierte en respuestas HTTP | `NotFoundException` → 404 |
+| `Config` | Configuración (`AppConfig`, conexión a MySQL) | |
 
 **Regla de oro:** el controlador solo recibe y responde; las decisiones se toman en el servicio, y el
 repositorio solo habla con la base de datos.
@@ -90,6 +92,8 @@ Student 1 ──── * Enrollment * ──── 1 Subject
 | Ana | Algoritmos | 2024/2025 | 3,5 |
 | Ana | Algoritmos | 2025/2026 | 6,2 |
 | Ana | Ingeniería del Software | 2025/2026 | 8,4 |
+
+Todas las entidades heredan de `BaseEntity`, que tiene el `id` (un `int` que pone MySQL).
 
 ### Base de datos
 
@@ -114,17 +118,15 @@ con el código adecuado y `{"error": "..."}`, que el frontend muestra en rojo.
 
 ## 5. Los microservicios Python
 
-Cada uno es un único fichero `main.py`.
-
-**prediction-service** (`POST /predict`):
+**prediction-service** (`POST /predict`). La fórmula base es la del profesor y está en `app/predictor/predictor_subject.py`:
 
 ```
-base = 50 · min(horas, 20)/20  +  20 · asistencia/100  +  30 · notaPrevia/10      (de 0 a 100)
-predicción = base × coeficiente      Fácil 1,2 · Media 1,0 · Difícil 0,8
+base = 1,5 × horas de estudio        (como máximo, 10)
+predicción = base × coeficiente      Fácil 1,2 · Media 1,0 · Difícil 0,8   (como máximo, 10)
 ```
 
-El resultado se limita a 0-100. Ejemplo del enunciado: una base de 70 da 84 (fácil), 70 (media) y 56 (difícil).
-Si no se envía dificultad, el coeficiente es 1 (predicción general).
+Con 4 horas, la base es 6 y la predicción, 7,2 (fácil), 6 (media) o 4,8 (difícil). Si no se envía dificultad, el coeficiente
+es 1: es la predicción general del estudiante.
 
 **report-service** (`POST /reports/csv` o `/reports/json`): recibe el estudiante y sus matrículas y
 devuelve el texto del fichero. Usa sus propios nombres de campos (`student`, `records`, `name`,
@@ -134,7 +136,7 @@ devuelve el texto del fichero. Usa sus propios nombres de campos (`student`, `re
 
 ## 6. El frontend
 
-- `index.html`: las cinco pestañas (Estudiantes, Asignaturas, Cursos, Matrículas, Informes). Solo se
+- `index.html`: las seis pestañas (Estudiantes, Asignaturas, Cursos, Matrículas, Informes y Notifications). Solo se
   ve la que tiene la clase `active`.
 - `js/app.js`: un único fichero, organizado por secciones. Todo funciona igual:
   1. La función `api()` llama al backend con `fetch`.
@@ -178,14 +180,14 @@ implementan `CsvReport` y `JsonReport`.
 Quien pide un informe solo dice el formato como texto. La factoría decide qué clase crear:
 
 ```java
-switch (format.toLowerCase()) {
-    case "csv":  return new CsvReport(...);
-    case "json": return new JsonReport(...);
-    default:     throw new BadRequestException("Formato no admitido");
-}
+return switch (format.toLowerCase()) {
+    case "csv" -> new CsvReport(...);
+    case "json" -> new JsonReport(...);
+    default -> throw new BadRequestException("Formato no admitido");
+};
 ```
 
-Si mañana hay un informe PDF, solo se toca la factoría.
+Si mañana hay un informe PDF, en Java basta con su clase y un `case`.
 
 ### Adapter: `ReportServiceAdapter`
 
@@ -207,7 +209,7 @@ Generar un informe requiere: buscar el estudiante, buscar sus matrículas, prepa
 objeto a la factoría y llamar al adaptador. La fachada esconde todo eso tras **un solo método**:
 
 ```java
-GeneratedReport informe = reportFacade.generateReport(studentId, "csv");
+GeneratedReport informe = reportFacade.generateReport(studentId, "csv", List.of("statistics"));
 ```
 
 Gracias a ella, `ReportController` tiene dos líneas y no conoce ningún detalle interno.
@@ -230,17 +232,19 @@ ReportController ──► AcademicReportFacade ──► StudentService / Enrol
 
 ```java
 public interface Repository<T, ID> {
-    T save(T entity);              // registrar
-    Optional<T> findById(ID id);   // consultar por id
     List<T> findAll();             // consultar todas
-    T update(T entity);            // actualizar
-    void deleteById(ID id);        // eliminar
+    T findById(ID id);             // consultar por id (null si no existe)
+    T create(T entity);            // registrar
+    T update(ID id, T entity);     // actualizar
+    boolean delete(ID id);         // eliminar (false si no existía)
 }
 ```
 
-- `JpaRepositoryBase<T>` implementa esas operaciones una sola vez con JPA (`EntityManager`).
-- `StudentRepository`, `SubjectRepository`, `CourseRepository` y `EnrollmentRepository` heredan de ella y
-  añaden sus consultas propias (por ejemplo, `findByStudentId` en las matrículas).
+- `JpaRepositoryBase<T>` implementa esas operaciones una sola vez con JPA (`EntityManager`). `SubjectRepository`,
+  `CourseRepository` y `EnrollmentRepository` heredan de ella y añaden sus consultas propias.
+- Los estudiantes tienen **dos** repositorios con los mismos métodos: `StudentRepository` guarda en memoria y lo usan los tests;
+  `JpaStudentRepository` hereda de él, guarda en MySQL y lo usa la aplicación. `StudentService` no nota la diferencia: esa es la
+  ventaja del patrón.
 - Los **servicios** usan los repositorios; los **controladores** nunca tocan la base de datos.
 
 Además, ahora la web permite **editar y eliminar** estudiantes y asignaturas (antes solo cursos y matrículas).
@@ -253,9 +257,9 @@ Además, ahora la web permite **editar y eliminar** estudiantes y asignaturas (a
 
 | Estrategia | Qué usa | Fórmula |
 |------------|---------|---------|
-| `basica` | Solo las horas | `min(horas, 20) / 20 × 100` |
-| `dificultad` (predeterminada) | Fórmula original + dificultad | `base × coeficiente` (la de la P6) |
-| `historial` | Lo anterior + notas previas | `0,6 × predicción por dificultad + 0,4 × media de notas × 10` |
+| `basica` | Solo las horas | `1,5 × horas` (máximo 10) |
+| `dificultad` (predeterminada) | Lo anterior + dificultad | `base × coeficiente` (la de la P6) |
+| `historial` | Lo anterior + notas previas | `0,6 × predicción por dificultad + 0,4 × media de notas` |
 
 Si el estudiante no tiene notas, `historial` devuelve lo mismo que `dificultad`, sin errores.
 
@@ -289,7 +293,7 @@ EnrollmentService ──publish(evento)──► AcademicEventPublisher ──�
 - Eventos: `MATRICULA_REGISTRADA`, `CALIFICACION_REGISTRADA` y `CALIFICACION_MODIFICADA`.
 - El evento se publica **después** de guardar. Si la operación falla (por ejemplo, una matrícula duplicada),
   se lanza una excepción antes y no se notifica nada.
-- La pestaña **Notificaciones** muestra las notificaciones (de la más reciente a la más antigua) y el historial de actividad.
+- La pestaña **Notifications** muestra las notificaciones (de la más reciente a la más antigua) y el historial de actividad.
 
 ### Decorator: informes personalizados
 
@@ -300,10 +304,12 @@ combinación, sin crear una clase por cada combinación.
 
 ```java
 AcademicReport informe = reportFactory.createReport("csv", ...);   // informe básico
-if (statistics)  informe = new StatisticsDecorator(informe);
-if (predictions) informe = new PredictionsDecorator(informe, predictionService);
-if (summary)     informe = new SummaryDecorator(informe);
+informe = new StatisticsDecorator(informe);                        // + estadísticas
+informe = new SummaryDecorator(informe);                           // + resumen
 ```
+
+El usuario los elige en la dirección: `&extras=statistics,summary`. La fachada recorre esa lista y envuelve el informe con el
+decorador de cada nombre. Para añadir uno nuevo: su clase y un `case` en `AcademicReportFacade.decorate`.
 
 Cada decorador pide al informe que envuelve sus secciones y **añade la suya**:
 
@@ -325,9 +331,9 @@ en el CSV o el JSON. Factory, Adapter y Facade siguen funcionando igual.
 | Historia | Dónde |
 |----------|-------|
 | HU-01 Asignaturas | `Subject`, `Difficulty`, `SubjectService`, `SubjectController` |
-| HU-02 Predicción por dificultad | `prediction-service/main.py`, `PredictionClient`, `PredictionService` |
+| HU-02 Predicción por dificultad | `prediction-service/app/main.py`, `PredictionClient`, `PredictionService` |
 | HU-03 Interfaz de asignaturas | Pestaña «Asignaturas» (`index.html`, `app.js`) |
-| HU-04 Matrícula con horas | `StudentRequest`, `StudentService.create`, casillas del formulario de estudiantes |
+| HU-04 Matrícula con horas | `StudentRequest`, `EnrollmentService.registerStudent`, casillas del formulario de estudiantes |
 | HU-05 MySQL | `docker-compose.yml` (servicio `mysql` y volumen), entidades JPA, `DatabaseConfig` |
 
 ### Práctica 7
@@ -336,10 +342,10 @@ en el CSV o el JSON. Factory, Adapter y Facade siguen funcionando igual.
 |----------|-------|
 | HU-01 Cursos académicos | `Course`, `CourseService`, `CourseController`, pestaña «Cursos» |
 | HU-02 Matrículas y notas históricas | `Enrollment` (curso + nota), `EnrollmentService`, pestaña «Matrículas» |
-| HU-03 Singleton | `config/AppConfig` |
-| HU-04 Clase abstracta + Factory | `report/AcademicReport`, `CsvReport`, `JsonReport`, `ReportFactory` |
+| HU-03 Singleton | `AppConfig` |
+| HU-04 Clase abstracta + Factory | `AcademicReport`, `CsvReport`, `JsonReport`, `ReportFactory` |
 | HU-05 Microservicio + Adapter | `report-service/main.py`, `ReportGenerator`, `ReportServiceAdapter`, `ReportServiceClient` |
-| HU-06 Facade | `report/AcademicReportFacade`, `ReportController`, pestaña «Informes» |
+| HU-06 Facade | `AcademicReportFacade`, `ReportController`, pestaña «Informes» |
 
 ---
 
@@ -347,9 +353,9 @@ en el CSV o el JSON. Factory, Adapter y Facade siguen funcionando igual.
 
 | Historia | Dónde |
 |----------|-------|
-| HU-01 Repository + CRUD | `repository/Repository`, `JpaRepositoryBase` y los 4 repositorios; botones Editar/Eliminar en Estudiantes y Asignaturas |
-| HU-02 Strategy | `prediction-service/main.py`, `PredictionClient` (envía `strategy`), selector en el panel de predicción |
-| HU-03 Observer | Paquete `event/`, `Notification`, `ActivityLog`, `NotificationController`, pestaña «Notificaciones» |
+| HU-01 Repository + CRUD | `Repository`, `JpaRepositoryBase` y los repositorios; botones Editar/Eliminar en Estudiantes y Asignaturas |
+| HU-02 Strategy | `prediction-service/app/main.py`, `PredictionClient` (envía `strategy`), selector en el panel de predicción |
+| HU-03 Observer | `AcademicEventPublisher`, `AcademicEventObserver` y sus 2 observadores, `Notification`, `ActivityLog`, `NotificationController`, pestaña «Notifications» |
 | HU-04 Decorator | `ReportDecorator` y sus 3 subclases, `AcademicReportFacade`, `report-service/main.py` (`extras`), casillas en «Informes» |
 
 ---
