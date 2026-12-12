@@ -1,0 +1,477 @@
+diff --git a/backend/src/main/java/edu/example/studentperformance/AcademicReportFacade.java b/backend/src/main/java/edu/example/studentperformance/AcademicReportFacade.java
+index 1861769..6fa914c 100644
+--- a/backend/src/main/java/edu/example/studentperformance/AcademicReportFacade.java
++++ b/backend/src/main/java/edu/example/studentperformance/AcademicReportFacade.java
+@@ -17,15 +17,17 @@ public class AcademicReportFacade {
+     private final StudentService studentService;
+     private final EnrollmentService enrollmentService;
+     private final PredictionService predictionService;
++    private final RecommendationService recommendationService;
+     private final ReportFactory reportFactory;
+     private final ReportGenerator reportGenerator;
+ 
+     public AcademicReportFacade(StudentService studentService, EnrollmentService enrollmentService,
+-                                PredictionService predictionService, ReportFactory reportFactory,
+-                                ReportGenerator reportGenerator) {
++                                PredictionService predictionService, RecommendationService recommendationService,
++                                ReportFactory reportFactory, ReportGenerator reportGenerator) {
+         this.studentService = studentService;
+         this.enrollmentService = enrollmentService;
+         this.predictionService = predictionService;
++        this.recommendationService = recommendationService;
+         this.reportFactory = reportFactory;
+         this.reportGenerator = reportGenerator;
+     }
+@@ -62,8 +64,9 @@ public class AcademicReportFacade {
+             case "statistics" -> new StatisticsDecorator(report);
+             case "predictions" -> new PredictionsDecorator(report, predictionService);
+             case "summary" -> new SummaryDecorator(report);
++            case "recommendations" -> new RecommendationsDecorator(report, recommendationService);
+             default -> throw new BadRequestException("Información adicional '" + extra
+-                    + "' no admitida. Usa statistics, predictions o summary");
++                    + "' no admitida. Usa statistics, predictions, summary o recommendations");
+         };
+     }
+ }
+diff --git a/backend/src/main/java/edu/example/studentperformance/AppConfig.java b/backend/src/main/java/edu/example/studentperformance/AppConfig.java
+index 20686a1..57e88f9 100644
+--- a/backend/src/main/java/edu/example/studentperformance/AppConfig.java
++++ b/backend/src/main/java/edu/example/studentperformance/AppConfig.java
+@@ -19,6 +19,7 @@ public class AppConfig {
+     private final String dbPassword;
+     private final String predictionServiceUrl;
+     private final String reportServiceUrl;
++    private final String recommendationServiceUrl;
+ 
+     private AppConfig() {
+         String dbHost = env("DB_HOST", "localhost");
+@@ -33,6 +34,8 @@ public class AppConfig {
+                 + ":" + env("PREDICTION_SERVICE_PORT", "8000");
+         reportServiceUrl = "http://" + env("REPORT_SERVICE_HOST", "localhost")
+                 + ":" + env("REPORT_SERVICE_PORT", "8001");
++        recommendationServiceUrl = "http://" + env("RECOMMENDATION_SERVICE_HOST", "localhost")
++                + ":" + env("RECOMMENDATION_SERVICE_PORT", "8004");
+     }
+ 
+     public static synchronized AppConfig getInstance() {
+@@ -66,4 +69,8 @@ public class AppConfig {
+     public String getReportServiceUrl() {
+         return reportServiceUrl;
+     }
++
++    public String getRecommendationServiceUrl() {
++        return recommendationServiceUrl;
++    }
+ }
+diff --git a/backend/src/main/java/edu/example/studentperformance/HoursRecommendation.java b/backend/src/main/java/edu/example/studentperformance/HoursRecommendation.java
+new file mode 100644
+index 0000000..a21a360
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/HoursRecommendation.java
+@@ -0,0 +1,5 @@
++package edu.example.studentperformance;
++
++/** Recomendación para una asignatura. recommendedHours es null si la nota objetivo no es alcanzable. */
++public record HoursRecommendation(String subject, double currentHours, Double recommendedHours, boolean reachable) {
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/HoursRecommender.java b/backend/src/main/java/edu/example/studentperformance/HoursRecommender.java
+new file mode 100644
+index 0000000..648df34
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/HoursRecommender.java
+@@ -0,0 +1,9 @@
++package edu.example.studentperformance;
++
++import java.util.List;
++
++/** Lo que necesita la aplicación: recomendar horas de estudio (interfaz del patrón Adapter). */
++public interface HoursRecommender {
++
++    List<HoursRecommendation> recommend(double targetGrade, List<SubjectHours> subjects);
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RecommendationController.java b/backend/src/main/java/edu/example/studentperformance/RecommendationController.java
+new file mode 100644
+index 0000000..305ce04
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RecommendationController.java
+@@ -0,0 +1,27 @@
++package edu.example.studentperformance;
++
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++import java.util.List;
++
++/** GET /api/students/{id}/recommendations?target=7 */
++@RestController
++@RequestMapping("/api/students")
++public class RecommendationController {
++
++    private final RecommendationService recommendationService;
++
++    public RecommendationController(RecommendationService recommendationService) {
++        this.recommendationService = recommendationService;
++    }
++
++    @GetMapping("/{id}/recommendations")
++    public List<HoursRecommendation> recommendations(@PathVariable int id,
++                                                     @RequestParam(defaultValue = "5") double target) {
++        return recommendationService.recommendForLatestCourse(id, target);
++    }
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RecommendationService.java b/backend/src/main/java/edu/example/studentperformance/RecommendationService.java
+new file mode 100644
+index 0000000..d588ee7
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RecommendationService.java
+@@ -0,0 +1,45 @@
++package edu.example.studentperformance;
++
++import org.springframework.stereotype.Service;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/** Recomendaciones de horas para las asignaturas del curso más reciente del estudiante. */
++@Service
++public class RecommendationService {
++
++    private final EnrollmentService enrollmentService;
++    private final HoursRecommender recommender;
++
++    public RecommendationService(EnrollmentService enrollmentService, HoursRecommender recommender) {
++        this.enrollmentService = enrollmentService;
++        this.recommender = recommender;
++    }
++
++    public List<HoursRecommendation> recommendForLatestCourse(int studentId, double targetGrade) {
++        if (targetGrade < 0 || targetGrade > 10) {
++            throw new BadRequestException("La nota objetivo debe estar entre 0 y 10");
++        }
++        List<Enrollment> history = enrollmentService.history(studentId);   // 404 si no existe
++
++        // Curso más reciente = el de fecha de inicio más tardía
++        Course latest = null;
++        for (Enrollment e : history) {
++            if (latest == null || e.getCourse().getStartDate().isAfter(latest.getStartDate())) {
++                latest = e.getCourse();
++            }
++        }
++        List<SubjectHours> subjects = new ArrayList<>();
++        for (Enrollment e : history) {
++            if (e.getCourse().getId() == latest.getId()) {
++                subjects.add(new SubjectHours(e.getSubject().getName(), e.getSubject().getDifficulty(),
++                        e.getStudyHours()));
++            }
++        }
++        if (subjects.isEmpty()) {
++            return List.of();   // sin matrículas no se llama al microservicio
++        }
++        return recommender.recommend(targetGrade, subjects);
++    }
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RecommendationServiceAdapter.java b/backend/src/main/java/edu/example/studentperformance/RecommendationServiceAdapter.java
+new file mode 100644
+index 0000000..cae78be
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RecommendationServiceAdapter.java
+@@ -0,0 +1,53 @@
++package edu.example.studentperformance;
++
++import org.springframework.stereotype.Component;
++
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++
++/**
++ * PATRÓN ADAPTER: la aplicación usa HoursRecommender; por dentro traduce y llama al cliente Python.
++ *
++ *   Java                         Python
++ *   targetGrade              ->  nota_objetivo
++ *   subject / difficulty / studyHours -> nombre / dificultad / horas
++ *   recommendedHours / reachable     <- horas_recomendadas / alcanzable
++ */
++@Component
++public class RecommendationServiceAdapter implements HoursRecommender {
++
++    private final RecommendationServiceClient client;
++
++    public RecommendationServiceAdapter(RecommendationServiceClient client) {
++        this.client = client;
++    }
++
++    @Override
++    @SuppressWarnings("unchecked")
++    public List<HoursRecommendation> recommend(double targetGrade, List<SubjectHours> subjects) {
++        List<Map<String, Object>> asignaturas = new ArrayList<>();
++        for (SubjectHours s : subjects) {
++            Map<String, Object> asignatura = new HashMap<>();
++            asignatura.put("nombre", s.subject());
++            asignatura.put("dificultad", s.difficulty().name());
++            asignatura.put("horas", s.studyHours());
++            asignaturas.add(asignatura);
++        }
++        Map<String, Object> pythonData = new HashMap<>();
++        pythonData.put("nota_objetivo", targetGrade);
++        pythonData.put("asignaturas", asignaturas);
++
++        List<HoursRecommendation> result = new ArrayList<>();
++        Map<String, Object> answer = client.requestRecommendations(pythonData);
++        for (Map<String, Object> r : (List<Map<String, Object>>) answer.get("recomendaciones")) {
++            Number recommended = (Number) r.get("horas_recomendadas");
++            result.add(new HoursRecommendation((String) r.get("nombre"),
++                    ((Number) r.get("horas_actuales")).doubleValue(),
++                    recommended == null ? null : recommended.doubleValue(),
++                    (Boolean) r.get("alcanzable")));
++        }
++        return result;
++    }
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RecommendationServiceClient.java b/backend/src/main/java/edu/example/studentperformance/RecommendationServiceClient.java
+new file mode 100644
+index 0000000..ba76da7
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RecommendationServiceClient.java
+@@ -0,0 +1,28 @@
++package edu.example.studentperformance;
++
++import org.springframework.stereotype.Component;
++import org.springframework.web.client.HttpClientErrorException;
++import org.springframework.web.client.RestClientException;
++import org.springframework.web.client.RestTemplate;
++
++import java.util.Map;
++
++/** Cliente del microservicio Python de recomendaciones (POST /recomendaciones), con los nombres de Python. */
++@Component
++public class RecommendationServiceClient {
++
++    private final RestTemplate restTemplate = RestClients.create();
++    private final String url = AppConfig.getInstance().getRecommendationServiceUrl() + "/recomendaciones";
++
++    @SuppressWarnings("unchecked")
++    public Map<String, Object> requestRecommendations(Map<String, Object> pythonData) {
++        try {
++            return restTemplate.postForObject(url, pythonData, Map.class);
++        } catch (HttpClientErrorException e) {
++            throw new BadRequestException("El servicio de recomendaciones rechazó los datos: "
++                    + e.getResponseBodyAsString());
++        } catch (RestClientException e) {
++            throw new ServiceUnavailableException("El servicio de recomendaciones no está disponible");
++        }
++    }
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RecommendationsDecorator.java b/backend/src/main/java/edu/example/studentperformance/RecommendationsDecorator.java
+new file mode 100644
+index 0000000..5a91e7d
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RecommendationsDecorator.java
+@@ -0,0 +1,38 @@
++package edu.example.studentperformance;
++
++import java.util.ArrayList;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++
++/** PATRÓN DECORATOR: añade al informe las horas recomendadas para aprobar (nota 5) el curso más reciente. */
++public class RecommendationsDecorator extends ReportDecorator {
++
++    private static final double PASS_GRADE = 5.0;
++
++    private final RecommendationService recommendationService;
++
++    public RecommendationsDecorator(AcademicReport report, RecommendationService recommendationService) {
++        super(report);
++        this.recommendationService = recommendationService;
++    }
++
++    @Override
++    protected String getSectionName() {
++        return "recommendations";
++    }
++
++    @Override
++    protected Object buildSection() {
++        List<Map<String, Object>> rows = new ArrayList<>();
++        for (HoursRecommendation r : recommendationService.recommendForLatestCourse(getStudentId(), PASS_GRADE)) {
++            Map<String, Object> row = new LinkedHashMap<>();
++            row.put("subject", r.subject());
++            row.put("current_hours", r.currentHours());
++            row.put("recommended_hours", r.recommendedHours());
++            row.put("reachable", r.reachable());
++            rows.add(row);
++        }
++        return rows;
++    }
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/SubjectHours.java b/backend/src/main/java/edu/example/studentperformance/SubjectHours.java
+new file mode 100644
+index 0000000..7b8b004
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/SubjectHours.java
+@@ -0,0 +1,5 @@
++package edu.example.studentperformance;
++
++/** Una asignatura cursada, con los nombres de Java. */
++public record SubjectHours(String subject, Difficulty difficulty, double studyHours) {
++}
+diff --git a/backend/src/test/java/edu/example/studentperformance/MockedServices.java b/backend/src/test/java/edu/example/studentperformance/MockedServices.java
+index 7c1e6c5..20c1e1d 100644
+--- a/backend/src/test/java/edu/example/studentperformance/MockedServices.java
++++ b/backend/src/test/java/edu/example/studentperformance/MockedServices.java
+@@ -24,6 +24,7 @@ class MockedServices {
+     final EnrollmentRepository enrollmentRepository = mock(EnrollmentRepository.class);
+     final PredictionClient predictionClient = mock(PredictionClient.class);
+     final ReportServiceClient reportServiceClient = mock(ReportServiceClient.class);
++    final RecommendationServiceClient recommendationClient = mock(RecommendationServiceClient.class);
+     final AcademicEventObserver notificationObserver = mock(AcademicEventObserver.class);
+     final AcademicEventObserver activityObserver = mock(AcademicEventObserver.class);
+ 
+@@ -35,8 +36,11 @@ class MockedServices {
+     final EnrollmentService enrollmentService = new EnrollmentService(enrollmentRepository, studentService,
+             subjectService, courseService, publisher);
+     final PredictionService predictionService = new PredictionService(enrollmentService, predictionClient);
++    final RecommendationService recommendationService =
++            new RecommendationService(enrollmentService, new RecommendationServiceAdapter(recommendationClient));
+     final AcademicReportFacade reportFacade = new AcademicReportFacade(studentService, enrollmentService,
+-            predictionService, new ReportFactory(), new ReportServiceAdapter(reportServiceClient));
++            predictionService, recommendationService, new ReportFactory(),
++            new ReportServiceAdapter(reportServiceClient));
+ 
+     final Student ana = TestData.student(1, "Ana");
+     final Subject algoritmos = TestData.subject(10, "Algoritmos", Difficulty.DIFICIL);
+diff --git a/backend/src/test/java/edu/example/studentperformance/RecommendationServiceIntegrationTest.java b/backend/src/test/java/edu/example/studentperformance/RecommendationServiceIntegrationTest.java
+new file mode 100644
+index 0000000..3a192c9
+--- /dev/null
++++ b/backend/src/test/java/edu/example/studentperformance/RecommendationServiceIntegrationTest.java
+@@ -0,0 +1,30 @@
++package edu.example.studentperformance;
++
++import org.junit.jupiter.api.Test;
++
++import java.util.List;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++/**
++ * Test de INTEGRACIÓN: Java hablando con el microservicio Python de verdad.
++ * Antes hay que levantarlo:  docker compose up -d recommendation-service
++ */
++class RecommendationServiceIntegrationTest {
++
++    @Test
++    void javaGetsRecommendationsFromThePythonService() {
++        // Arrange: adaptador y cliente reales
++        HoursRecommender recommender = new RecommendationServiceAdapter(new RecommendationServiceClient());
++        List<SubjectHours> subjects = List.of(
++                new SubjectHours("Algoritmos", Difficulty.DIFICIL, 3),
++                new SubjectHours("Inglés", Difficulty.FACIL, 2));
++
++        // Act: para un 7 -> difícil 7 / (1,5 × 0,8) = 5,83 -> 6 h; fácil 7 / (1,5 × 1,2) = 3,89 -> 4 h
++        List<HoursRecommendation> result = recommender.recommend(7, subjects);
++
++        // Assert
++        assertEquals(new HoursRecommendation("Algoritmos", 3.0, 6.0, true), result.get(0));
++        assertEquals(new HoursRecommendation("Inglés", 2.0, 4.0, true), result.get(1));
++    }
++}
+diff --git a/backend/src/test/java/edu/example/studentperformance/RecommendationServiceTest.java b/backend/src/test/java/edu/example/studentperformance/RecommendationServiceTest.java
+new file mode 100644
+index 0000000..9a2939b
+--- /dev/null
++++ b/backend/src/test/java/edu/example/studentperformance/RecommendationServiceTest.java
+@@ -0,0 +1,43 @@
++package edu.example.studentperformance;
++
++import org.junit.jupiter.api.Test;
++import org.mockito.ArgumentCaptor;
++
++import java.util.List;
++import java.util.Map;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.mockito.ArgumentMatchers.anyMap;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++/** Test UNITARIO: la funcionalidad en Java, con el microservicio simulado (sin Docker ni HTTP). */
++class RecommendationServiceTest {
++
++    @Test
++    @SuppressWarnings("unchecked")
++    void onlySubjectsOfTheLatestCourseAreSent() {
++        // Arrange: Algoritmos en 2024/2025 (3 h) y Algoritmos e Inglés en 2025/2026 (6 h y 2 h)
++        MockedServices app = new MockedServices();
++        app.history(app.enrollment(1, app.algoritmos, app.course2024, 3.0, 3.5),
++                app.enrollment(2, app.algoritmos, app.course2025, 6.0, null),
++                app.enrollment(3, app.ingles, app.course2025, 2.0, null));
++        when(app.recommendationClient.requestRecommendations(anyMap())).thenReturn(Map.of("recomendaciones", List.of(
++                Map.of("nombre", "Algoritmos", "horas_actuales", 6.0, "horas_recomendadas", 6.0, "alcanzable", true),
++                Map.of("nombre", "Inglés", "horas_actuales", 2.0, "horas_recomendadas", 4.0, "alcanzable", true))));
++
++        // Act
++        List<HoursRecommendation> result = app.recommendationService.recommendForLatestCourse(1, 7);
++
++        // Assert: se envían la nota objetivo y solo las dos asignaturas de 2025/2026...
++        ArgumentCaptor<Map<String, Object>> sent = ArgumentCaptor.forClass(Map.class);
++        verify(app.recommendationClient).requestRecommendations(sent.capture());
++        assertEquals(7.0, sent.getValue().get("nota_objetivo"));
++        List<Map<String, Object>> asignaturas = (List<Map<String, Object>>) sent.getValue().get("asignaturas");
++        assertEquals(2, asignaturas.size());
++        assertEquals(6.0, asignaturas.get(0).get("horas"));
++        assertEquals("DIFICIL", asignaturas.get(0).get("dificultad"));
++        // ...y la respuesta llega traducida
++        assertEquals(new HoursRecommendation("Inglés", 2.0, 4.0, true), result.get(1));
++    }
++}
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 0cf56e0..9c59cc3 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -29,6 +29,11 @@ services:
+     ports:
+       - "8001:8001"
+ 
++  recommendation-service:       # microservicio dado en el examen
++    build: ./recommendation-service
++    ports:
++      - "8004:8004"
++
+   backend:
+     build: ./backend
+     environment:              # valores que lee AppConfig (Singleton)
+@@ -41,6 +46,8 @@ services:
+       PREDICTION_SERVICE_PORT: 8000
+       REPORT_SERVICE_HOST: report-service
+       REPORT_SERVICE_PORT: 8001
++      RECOMMENDATION_SERVICE_HOST: recommendation-service
++      RECOMMENDATION_SERVICE_PORT: 8004
+     ports:
+       - "8080:8080"
+     depends_on:
+@@ -50,6 +57,8 @@ services:
+         condition: service_started
+       report-service:
+         condition: service_started
++      recommendation-service:
++        condition: service_started
+ 
+   frontend:
+     build: ./frontend
+@@ -66,6 +75,9 @@ services:
+     volumes:
+       - ./backend:/app
+       - maven-cache:/root/.m2      # las dependencias de Maven se descargan una sola vez
++    environment:                 # para el test de integración: así encuentra el servicio en Docker
++      RECOMMENDATION_SERVICE_HOST: recommendation-service
++      RECOMMENDATION_SERVICE_PORT: 8004
+     command: mvn -B test
+     profiles: [tests]
+ 

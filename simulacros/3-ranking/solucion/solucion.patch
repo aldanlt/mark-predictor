@@ -1,0 +1,511 @@
+diff --git a/backend/src/main/java/edu/example/studentperformance/AppConfig.java b/backend/src/main/java/edu/example/studentperformance/AppConfig.java
+index 20686a1..fedbbdf 100644
+--- a/backend/src/main/java/edu/example/studentperformance/AppConfig.java
++++ b/backend/src/main/java/edu/example/studentperformance/AppConfig.java
+@@ -19,6 +19,7 @@ public class AppConfig {
+     private final String dbPassword;
+     private final String predictionServiceUrl;
+     private final String reportServiceUrl;
++    private final String rankingServiceUrl;
+ 
+     private AppConfig() {
+         String dbHost = env("DB_HOST", "localhost");
+@@ -33,6 +34,8 @@ public class AppConfig {
+                 + ":" + env("PREDICTION_SERVICE_PORT", "8000");
+         reportServiceUrl = "http://" + env("REPORT_SERVICE_HOST", "localhost")
+                 + ":" + env("REPORT_SERVICE_PORT", "8001");
++        rankingServiceUrl = "http://" + env("RANKING_SERVICE_HOST", "localhost")
++                + ":" + env("RANKING_SERVICE_PORT", "8005");
+     }
+ 
+     public static synchronized AppConfig getInstance() {
+@@ -66,4 +69,8 @@ public class AppConfig {
+     public String getReportServiceUrl() {
+         return reportServiceUrl;
+     }
++
++    public String getRankingServiceUrl() {
++        return rankingServiceUrl;
++    }
+ }
+diff --git a/backend/src/main/java/edu/example/studentperformance/AverageCriterion.java b/backend/src/main/java/edu/example/studentperformance/AverageCriterion.java
+new file mode 100644
+index 0000000..0c0fc5a
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/AverageCriterion.java
+@@ -0,0 +1,20 @@
++package edu.example.studentperformance;
++
++/** Criterio de ranking: Nota media. */
++public class AverageCriterion extends RankingCriterion {
++
++    @Override
++    public String getCode() {
++        return "average";
++    }
++
++    @Override
++    public String getPythonName() {
++        return "media";
++    }
++
++    @Override
++    public String getLabel() {
++        return "Nota media";
++    }
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/HoursCriterion.java b/backend/src/main/java/edu/example/studentperformance/HoursCriterion.java
+new file mode 100644
+index 0000000..d116c62
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/HoursCriterion.java
+@@ -0,0 +1,20 @@
++package edu.example.studentperformance;
++
++/** Criterio de ranking: Horas de estudio. */
++public class HoursCriterion extends RankingCriterion {
++
++    @Override
++    public String getCode() {
++        return "hours";
++    }
++
++    @Override
++    public String getPythonName() {
++        return "horas";
++    }
++
++    @Override
++    public String getLabel() {
++        return "Horas de estudio";
++    }
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/PassedCriterion.java b/backend/src/main/java/edu/example/studentperformance/PassedCriterion.java
+new file mode 100644
+index 0000000..54bac77
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/PassedCriterion.java
+@@ -0,0 +1,20 @@
++package edu.example.studentperformance;
++
++/** Criterio de ranking: Asignaturas aprobadas. */
++public class PassedCriterion extends RankingCriterion {
++
++    @Override
++    public String getCode() {
++        return "passed";
++    }
++
++    @Override
++    public String getPythonName() {
++        return "aprobadas";
++    }
++
++    @Override
++    public String getLabel() {
++        return "Asignaturas aprobadas";
++    }
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RankingController.java b/backend/src/main/java/edu/example/studentperformance/RankingController.java
+new file mode 100644
+index 0000000..7a0927c
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RankingController.java
+@@ -0,0 +1,23 @@
++package edu.example.studentperformance;
++
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++/** GET /api/ranking?criterion=average|passed|hours */
++@RestController
++@RequestMapping("/api/ranking")
++public class RankingController {
++
++    private final RankingFacade rankingFacade;
++
++    public RankingController(RankingFacade rankingFacade) {
++        this.rankingFacade = rankingFacade;
++    }
++
++    @GetMapping
++    public RankingResponse ranking(@RequestParam(required = false) String criterion) {
++        return rankingFacade.ranking(criterion);
++    }
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RankingCriterion.java b/backend/src/main/java/edu/example/studentperformance/RankingCriterion.java
+new file mode 100644
+index 0000000..0266dad
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RankingCriterion.java
+@@ -0,0 +1,14 @@
++package edu.example.studentperformance;
++
++/** CLASE ABSTRACTA: lo común de los criterios de ordenación. Cada criterio dice su nombre en Python. */
++public abstract class RankingCriterion {
++
++    /** Nombre en la API Java: average, passed, hours. */
++    public abstract String getCode();
++
++    /** Nombre que espera el microservicio: media, aprobadas, horas. */
++    public abstract String getPythonName();
++
++    /** Texto para el usuario. */
++    public abstract String getLabel();
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RankingCriterionFactory.java b/backend/src/main/java/edu/example/studentperformance/RankingCriterionFactory.java
+new file mode 100644
+index 0000000..cb8a5e0
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RankingCriterionFactory.java
+@@ -0,0 +1,20 @@
++package edu.example.studentperformance;
++
++import org.springframework.stereotype.Component;
++
++/** PATRÓN FACTORY: crea el criterio pedido. Sin criterio, ordena por nota media. */
++@Component
++public class RankingCriterionFactory {
++
++    public RankingCriterion create(String code) {
++        if (code == null || code.isBlank()) {
++            return new AverageCriterion();
++        }
++        return switch (code.toLowerCase()) {
++            case "average" -> new AverageCriterion();
++            case "passed" -> new PassedCriterion();
++            case "hours" -> new HoursCriterion();
++            default -> throw new BadRequestException("Criterio '" + code + "' no admitido. Usa average, passed u hours");
++        };
++    }
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RankingEntry.java b/backend/src/main/java/edu/example/studentperformance/RankingEntry.java
+new file mode 100644
+index 0000000..0a784f9
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RankingEntry.java
+@@ -0,0 +1,5 @@
++package edu.example.studentperformance;
++
++/** Una posición del ranking. value es null si el estudiante no tiene datos para ese criterio. */
++public record RankingEntry(int position, int studentId, String studentName, Double value) {
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RankingFacade.java b/backend/src/main/java/edu/example/studentperformance/RankingFacade.java
+new file mode 100644
+index 0000000..4365307
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RankingFacade.java
+@@ -0,0 +1,48 @@
++package edu.example.studentperformance;
++
++import org.springframework.stereotype.Service;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/**
++ * PATRÓN FACADE: un solo método para obtener el ranking. Por dentro elige el criterio (Factory),
++ * reúne las notas de todos los estudiantes y llama al microservicio a través del adaptador.
++ */
++@Service
++public class RankingFacade {
++
++    private final StudentService studentService;
++    private final EnrollmentService enrollmentService;
++    private final RankingCriterionFactory criterionFactory;
++    private final RankingGenerator rankingGenerator;
++
++    public RankingFacade(StudentService studentService, EnrollmentService enrollmentService,
++                         RankingCriterionFactory criterionFactory, RankingGenerator rankingGenerator) {
++        this.studentService = studentService;
++        this.enrollmentService = enrollmentService;
++        this.criterionFactory = criterionFactory;
++        this.rankingGenerator = rankingGenerator;
++    }
++
++    public RankingResponse ranking(String criterionCode) {
++        // 1. Criterio (400 si no existe, antes de hacer nada más)
++        RankingCriterion criterion = criterionFactory.create(criterionCode);
++
++        // 2. Datos de cada estudiante: solo las notas que existen
++        List<StudentScoreData> students = new ArrayList<>();
++        for (Student student : studentService.getAllStudents()) {
++            List<Double> grades = new ArrayList<>();
++            for (Enrollment e : enrollmentService.history(student.getId())) {
++                if (e.getGrade() != null) {
++                    grades.add(e.getGrade());
++                }
++            }
++            students.add(new StudentScoreData(student.getId(), student.getName(), grades, student.getStudyHours()));
++        }
++
++        // 3. El microservicio ordena (sin estudiantes no hace falta llamarlo)
++        List<RankingEntry> ranking = students.isEmpty() ? List.of() : rankingGenerator.rank(criterion, students);
++        return new RankingResponse(criterion.getCode(), criterion.getLabel(), ranking);
++    }
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RankingGenerator.java b/backend/src/main/java/edu/example/studentperformance/RankingGenerator.java
+new file mode 100644
+index 0000000..c3768f9
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RankingGenerator.java
+@@ -0,0 +1,9 @@
++package edu.example.studentperformance;
++
++import java.util.List;
++
++/** Lo que necesita la aplicación: ordenar estudiantes (interfaz del patrón Adapter). */
++public interface RankingGenerator {
++
++    List<RankingEntry> rank(RankingCriterion criterion, List<StudentScoreData> students);
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RankingResponse.java b/backend/src/main/java/edu/example/studentperformance/RankingResponse.java
+new file mode 100644
+index 0000000..56b5b2f
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RankingResponse.java
+@@ -0,0 +1,7 @@
++package edu.example.studentperformance;
++
++import java.util.List;
++
++/** Respuesta de GET /api/ranking. */
++public record RankingResponse(String criterion, String label, List<RankingEntry> ranking) {
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RankingServiceAdapter.java b/backend/src/main/java/edu/example/studentperformance/RankingServiceAdapter.java
+new file mode 100644
+index 0000000..9be8481
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RankingServiceAdapter.java
+@@ -0,0 +1,48 @@
++package edu.example.studentperformance;
++
++import org.springframework.stereotype.Component;
++
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++
++/**
++ * PATRÓN ADAPTER: la aplicación usa RankingGenerator; por dentro traduce y llama al cliente Python.
++ *
++ *   Java                                     Python
++ *   studentId / studentName / grades / studyHours -> id / nombre / notas / horas
++ *   position / studentId / studentName / value    <- posicion / id / nombre / valor
++ */
++@Component
++public class RankingServiceAdapter implements RankingGenerator {
++
++    private final RankingServiceClient client;
++
++    public RankingServiceAdapter(RankingServiceClient client) {
++        this.client = client;
++    }
++
++    @Override
++    @SuppressWarnings("unchecked")
++    public List<RankingEntry> rank(RankingCriterion criterion, List<StudentScoreData> students) {
++        List<Map<String, Object>> estudiantes = new ArrayList<>();
++        for (StudentScoreData s : students) {
++            Map<String, Object> estudiante = new HashMap<>();
++            estudiante.put("id", s.studentId());
++            estudiante.put("nombre", s.studentName());
++            estudiante.put("notas", s.grades());
++            estudiante.put("horas", s.studyHours());
++            estudiantes.add(estudiante);
++        }
++        Map<String, Object> answer = client.requestRanking(criterion.getPythonName(), Map.of("estudiantes", estudiantes));
++
++        List<RankingEntry> ranking = new ArrayList<>();
++        for (Map<String, Object> fila : (List<Map<String, Object>>) answer.get("ranking")) {
++            Number valor = (Number) fila.get("valor");
++            ranking.add(new RankingEntry((Integer) fila.get("posicion"), (Integer) fila.get("id"),
++                    (String) fila.get("nombre"), valor == null ? null : valor.doubleValue()));
++        }
++        return ranking;
++    }
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RankingServiceClient.java b/backend/src/main/java/edu/example/studentperformance/RankingServiceClient.java
+new file mode 100644
+index 0000000..0229109
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RankingServiceClient.java
+@@ -0,0 +1,27 @@
++package edu.example.studentperformance;
++
++import org.springframework.stereotype.Component;
++import org.springframework.web.client.HttpClientErrorException;
++import org.springframework.web.client.RestClientException;
++import org.springframework.web.client.RestTemplate;
++
++import java.util.Map;
++
++/** Cliente del microservicio Python de ranking (POST /ranking/{criterio}), con los nombres de Python. */
++@Component
++public class RankingServiceClient {
++
++    private final RestTemplate restTemplate = RestClients.create();
++    private final String url = AppConfig.getInstance().getRankingServiceUrl() + "/ranking/";   // Singleton
++
++    @SuppressWarnings("unchecked")
++    public Map<String, Object> requestRanking(String criterio, Map<String, Object> pythonData) {
++        try {
++            return restTemplate.postForObject(url + criterio, pythonData, Map.class);
++        } catch (HttpClientErrorException e) {
++            throw new BadRequestException("El servicio de ranking rechazó los datos: " + e.getResponseBodyAsString());
++        } catch (RestClientException e) {
++            throw new ServiceUnavailableException("El servicio de ranking no está disponible");
++        }
++    }
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/StudentScoreData.java b/backend/src/main/java/edu/example/studentperformance/StudentScoreData.java
+new file mode 100644
+index 0000000..1af8dd6
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/StudentScoreData.java
+@@ -0,0 +1,7 @@
++package edu.example.studentperformance;
++
++import java.util.List;
++
++/** Datos de un estudiante para el ranking, con los nombres de Java. */
++public record StudentScoreData(int studentId, String studentName, List<Double> grades, double studyHours) {
++}
+diff --git a/backend/src/test/java/edu/example/studentperformance/RankingFacadeTest.java b/backend/src/test/java/edu/example/studentperformance/RankingFacadeTest.java
+new file mode 100644
+index 0000000..2979876
+--- /dev/null
++++ b/backend/src/test/java/edu/example/studentperformance/RankingFacadeTest.java
+@@ -0,0 +1,47 @@
++package edu.example.studentperformance;
++
++import org.junit.jupiter.api.Test;
++import org.mockito.ArgumentCaptor;
++
++import java.util.List;
++import java.util.Map;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.mockito.ArgumentMatchers.anyMap;
++import static org.mockito.ArgumentMatchers.eq;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++/** Test UNITARIO: la funcionalidad en Java, con el microservicio simulado (sin Docker ni HTTP). */
++class RankingFacadeTest {
++
++    @Test
++    @SuppressWarnings("unchecked")
++    void rankingByPassedSubjectsSendsEveryStudentWithTheirGrades() {
++        // Arrange: Ana tiene un 3.5, un 6.2 y una matrícula sin nota
++        MockedServices app = new MockedServices();
++        when(app.studentRepository.findAll()).thenReturn(List.of(app.ana));
++        app.history(app.enrollment(1, app.algoritmos, app.course2024, 3.0, 3.5),
++                app.enrollment(2, app.algoritmos, app.course2025, 6.0, 6.2),
++                app.enrollment(3, app.ingles, app.course2025, 2.0, null));
++        RankingServiceClient client = mock(RankingServiceClient.class);
++        when(client.requestRanking(eq("aprobadas"), anyMap())).thenReturn(Map.of("criterio", "aprobadas",
++                "ranking", List.of(Map.of("posicion", 1, "id", 1, "nombre", "Ana", "valor", 1))));
++        RankingFacade facade = new RankingFacade(app.studentService, app.enrollmentService,
++                new RankingCriterionFactory(), new RankingServiceAdapter(client));
++
++        // Act: "passed" en Java es "aprobadas" en Python
++        RankingResponse response = facade.ranking("passed");
++
++        // Assert: se llama al criterio de Python correcto, con las notas que existen...
++        ArgumentCaptor<Map<String, Object>> sent = ArgumentCaptor.forClass(Map.class);
++        verify(client).requestRanking(eq("aprobadas"), sent.capture());
++        Map<String, Object> ana = ((List<Map<String, Object>>) sent.getValue().get("estudiantes")).get(0);
++        assertEquals("Ana", ana.get("nombre"));
++        assertEquals(List.of(3.5, 6.2), ana.get("notas"));
++        // ...y la respuesta llega traducida
++        assertEquals("passed", response.criterion());
++        assertEquals(new RankingEntry(1, 1, "Ana", 1.0), response.ranking().get(0));
++    }
++}
+diff --git a/backend/src/test/java/edu/example/studentperformance/RankingServiceIntegrationTest.java b/backend/src/test/java/edu/example/studentperformance/RankingServiceIntegrationTest.java
+new file mode 100644
+index 0000000..2f18a45
+--- /dev/null
++++ b/backend/src/test/java/edu/example/studentperformance/RankingServiceIntegrationTest.java
+@@ -0,0 +1,32 @@
++package edu.example.studentperformance;
++
++import org.junit.jupiter.api.Test;
++
++import java.util.List;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++/**
++ * Test de INTEGRACIÓN: Java hablando con el microservicio Python de verdad.
++ * Antes hay que levantarlo:  docker compose up -d ranking-service
++ */
++class RankingServiceIntegrationTest {
++
++    @Test
++    void javaGetsTheRankingFromThePythonService() {
++        // Arrange: adaptador y cliente reales
++        RankingGenerator generator = new RankingServiceAdapter(new RankingServiceClient());
++        List<StudentScoreData> students = List.of(
++                new StudentScoreData(1, "Ana", List.of(3.5, 6.2, 8.4), 10),
++                new StudentScoreData(2, "Bruno", List.of(7.0, 8.0), 15),
++                new StudentScoreData(3, "Carla", List.of(), 8));
++
++        // Act: por media -> Bruno 7,5; Ana 6,03; Carla sin notas, al final
++        List<RankingEntry> ranking = generator.rank(new AverageCriterion(), students);
++
++        // Assert
++        assertEquals(new RankingEntry(1, 2, "Bruno", 7.5), ranking.get(0));
++        assertEquals(new RankingEntry(2, 1, "Ana", 6.03), ranking.get(1));
++        assertEquals(new RankingEntry(3, 3, "Carla", null), ranking.get(2));
++    }
++}
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 0cf56e0..ba4c315 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -29,6 +29,11 @@ services:
+     ports:
+       - "8001:8001"
+ 
++  ranking-service:              # microservicio dado en el examen
++    build: ./ranking-service
++    ports:
++      - "8005:8005"
++
+   backend:
+     build: ./backend
+     environment:              # valores que lee AppConfig (Singleton)
+@@ -41,6 +46,8 @@ services:
+       PREDICTION_SERVICE_PORT: 8000
+       REPORT_SERVICE_HOST: report-service
+       REPORT_SERVICE_PORT: 8001
++      RANKING_SERVICE_HOST: ranking-service
++      RANKING_SERVICE_PORT: 8005
+     ports:
+       - "8080:8080"
+     depends_on:
+@@ -50,6 +57,8 @@ services:
+         condition: service_started
+       report-service:
+         condition: service_started
++      ranking-service:
++        condition: service_started
+ 
+   frontend:
+     build: ./frontend
+@@ -66,6 +75,9 @@ services:
+     volumes:
+       - ./backend:/app
+       - maven-cache:/root/.m2      # las dependencias de Maven se descargan una sola vez
++    environment:                 # para el test de integración: así encuentra el servicio en Docker
++      RANKING_SERVICE_HOST: ranking-service
++      RANKING_SERVICE_PORT: 8005
+     command: mvn -B test
+     profiles: [tests]
+ 

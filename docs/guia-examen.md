@@ -54,7 +54,7 @@ hay que escribir `import` para usar nuestras clases.
 
 ## 2. La receta: cómo añadir cualquier cosa
 
-Si te dan un fichero para integrar, usa el [comodín](../simulacros/comodin.md). Para el resto, repite estos pasos:
+Si te dan un microservicio para integrar, usa el [comodín](../simulacros/comodin.md). Para el resto, repite estos pasos:
 
 1. **Entidad**: añadir el atributo (con su *getter* y su *setter*).
 2. **Repository**: si necesitas una consulta nueva, añadir un método (`countBy...`, `existsBy...`).

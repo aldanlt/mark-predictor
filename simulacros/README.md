@@ -1,90 +1,56 @@
 # Simulacros de examen
 
-Tres funcionalidades nuevas para mark-predictor, sin web ni MySQL. Se entrega un fichero que no se puede modificar, hay
-que integrarlo sin romper los tests que ya existen y hay que **escribir 2 o 3 tests propios**.
+Mismo formato que el examen real: **os dan un microservicio Python terminado** y hay que:
 
-| Simulacro | De qué va | Lenguaje | Dificultad |
+| Parte | Puntos |
+|---|---|
+| 1. Levantarlo en Docker y conectarlo a Java (endpoint nuevo) | 4 |
+| 2. Aplicar patrones de diseño | 3 |
+| 3. Dos tests de la funcionalidad: **uno unitario y otro de integración** | 3 |
+
+| Simulacro | Microservicio | Patrones | Dificultad |
 |---|---|---|---|
-| [0 · Becas](0-ejemplo-resuelto.md) | **Ejemplo ya resuelto**: una sección nueva del informe | Java | Baja |
-| [1 · Predicción local](1-prediccion-local/enunciado.md) | Una estrategia de predicción calculada en Java | Java | Media |
-| [2 · Informe XML](2-informe-xml/enunciado.md) | Un formato de informe generado en Java | Java | Alta |
-| [3 · Tendencia](3-tendencia/enunciado.md) | Una estrategia nueva y una sección nueva del informe | Python y Java | Media |
+| [1 · Riesgo de abandono](1-riesgo/enunciado.md) | `risk-service` (8003) | Singleton, Adapter, Facade | Baja |
+| [2 · Recomendación de horas](2-recomendaciones/enunciado.md) | `recommendation-service` (8004) | Singleton, Adapter, Decorator | Media |
+| [3 · Ranking](3-ranking/enunciado.md) | `ranking-service` (8005) | Singleton, clase abstracta, Factory, Adapter, Facade | Alta |
 
-Son invención nuestra a partir de lo que ha contado el profesor: **no son el examen**. Orden recomendado:
+Son invención nuestra a partir de lo que ha contado el profesor: **no son el examen**. Antes, lee el
+[comodín](comodin.md): la receta que sirve para cualquier microservicio.
 
-1. [Comodín](comodin.md): la estructura que sirve para cualquier funcionalidad.
-2. [Ejemplo de las becas](0-ejemplo-resuelto.md) y [cuatro ejemplos más](ejemplos-resueltos.md), ya resueltos.
-3. Los simulacros 1, 2 y 3, sin mirar la solución.
-
-Los simulacros 1, 2 y 3 tienen tres carpetas: `dado` (lo que te dan), `correccion` (tests para comprobar tu solución **al
-terminar**) y `solucion`.
-
-## Preparación (una vez, con internet)
-
-Desde la raíz del proyecto. La primera orden guarda las librerías de Java en un volumen de Docker:
-
-```bash
-docker run --rm -v maven-examen:/root/.m2 -v "$PWD/backend":/build -w /build maven:3.9-eclipse-temurin-21 mvn -B clean test
-```
-
-```bash
-python3 -m venv .venv && .venv/bin/pip install -r prediction-service/requirements-dev.txt -r report-service/requirements-dev.txt
-```
+Cada simulacro tiene `dado/` (el microservicio que os dan) y `solucion/` (la explicación y un `.patch` con la solución
+completa, comprobada con Docker de punta a punta).
 
 ## Hacer un simulacro
 
-1. Crea una rama y copia el fichero dado. Para el simulacro 1:
+Desde la raíz del proyecto (ejemplo con el 1):
 
 ```bash
-git switch -c practica-1 && cp -R simulacros/1-prediccion-local/dado/. .
+git switch -c practica-1 && cp -R simulacros/1-riesgo/dado/. . && git add -A && git commit -m "Servicio dado"
 ```
 
-2. Resuelve el enunciado y escribe tus 2 o 3 tests, sin internet y sin IA.
-
-3. Pasa los tests de Java (esta orden funciona sin internet):
-
 ```bash
-docker run --rm --network none -v maven-examen:/root/.m2 -v "$PWD/backend":/build -w /build maven:3.9-eclipse-temurin-21 mvn -B -o clean test
+docker compose up --build -d
 ```
 
-Y los de Python:
-
 ```bash
-(cd prediction-service && ../.venv/bin/python -m pytest -q)
+python3 scripts/seed_demo.py
 ```
 
-4. Comprueba que tus tests sirven: rompe a propósito una línea de tu solución y mira si alguno falla. Si no falla
-   ninguno, ese test no está comprobando nada. Después deshaz el cambio.
-
-5. Cuando creas que has terminado, añade los tests de corrección y repite el paso 3:
+Resuelve el enunciado sin mirar la solución, sin internet y sin IA. Para comprobar:
 
 ```bash
-cp -R simulacros/1-prediccion-local/correccion/. .
+docker compose up --build -d
 ```
 
-6. Guarda tu intento en su rama y vuelve a `main`:
-
 ```bash
-git add backend prediction-service report-service && git commit -m "Práctica 1" && git switch main
+docker compose run --rm java-test
 ```
 
-## Qué tests escribir
+Y el `curl` de la sección «Comprobación» del enunciado. Para ver si tus tests sirven, rompe a propósito una línea de tu
+solución: alguno tiene que fallar.
 
-Con tres tests se cubre casi todo:
-
-1. **El caso normal**, con números calculados a mano.
-2. **El caso límite**: sin notas, una nota `null`, justo en el umbral…
-3. **Lo de antes sigue igual**, o el error que te parezca más fácil de cometer.
-
-Dentro de cada test, tres pasos: preparar los datos, llamar al método y comparar con `assertEquals`. El nombre del test
-dice qué tiene que pasar. Para no depender de MySQL ni de Python, se usa un objeto falso: una subclase que devuelve lo
-que tú quieras, como `FakeClient` en `ReportServiceAdapterTest`.
-
-## Ver la solución
-
-`solucion/solucion.md` la explica, con tres tests de ejemplo, y `solucion/solucion.patch` tiene el código completo. Para
-verla funcionando, en una rama nueva con el fichero dado ya copiado:
+Al terminar, compara con `solucion/solucion.md` y vuelve a `main`:
 
 ```bash
-git apply simulacros/1-prediccion-local/solucion/solucion.patch
+git add -A && git commit -m "Práctica 1" && git switch main
 ```

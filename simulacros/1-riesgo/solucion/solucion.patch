@@ -1,0 +1,370 @@
+diff --git a/backend/src/main/java/edu/example/studentperformance/AppConfig.java b/backend/src/main/java/edu/example/studentperformance/AppConfig.java
+index 20686a1..f22afd1 100644
+--- a/backend/src/main/java/edu/example/studentperformance/AppConfig.java
++++ b/backend/src/main/java/edu/example/studentperformance/AppConfig.java
+@@ -19,6 +19,7 @@ public class AppConfig {
+     private final String dbPassword;
+     private final String predictionServiceUrl;
+     private final String reportServiceUrl;
++    private final String riskServiceUrl;
+ 
+     private AppConfig() {
+         String dbHost = env("DB_HOST", "localhost");
+@@ -33,6 +34,8 @@ public class AppConfig {
+                 + ":" + env("PREDICTION_SERVICE_PORT", "8000");
+         reportServiceUrl = "http://" + env("REPORT_SERVICE_HOST", "localhost")
+                 + ":" + env("REPORT_SERVICE_PORT", "8001");
++        riskServiceUrl = "http://" + env("RISK_SERVICE_HOST", "localhost")
++                + ":" + env("RISK_SERVICE_PORT", "8003");
+     }
+ 
+     public static synchronized AppConfig getInstance() {
+@@ -66,4 +69,8 @@ public class AppConfig {
+     public String getReportServiceUrl() {
+         return reportServiceUrl;
+     }
++
++    public String getRiskServiceUrl() {
++        return riskServiceUrl;
++    }
+ }
+diff --git a/backend/src/main/java/edu/example/studentperformance/RiskController.java b/backend/src/main/java/edu/example/studentperformance/RiskController.java
+new file mode 100644
+index 0000000..e44dc1d
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RiskController.java
+@@ -0,0 +1,23 @@
++package edu.example.studentperformance;
++
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/** GET /api/students/{id}/risk: solo llama a la fachada. */
++@RestController
++@RequestMapping("/api/students")
++public class RiskController {
++
++    private final RiskFacade riskFacade;
++
++    public RiskController(RiskFacade riskFacade) {
++        this.riskFacade = riskFacade;
++    }
++
++    @GetMapping("/{id}/risk")
++    public StudentRisk risk(@PathVariable int id) {
++        return riskFacade.evaluateStudent(id);
++    }
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RiskEvaluator.java b/backend/src/main/java/edu/example/studentperformance/RiskEvaluator.java
+new file mode 100644
+index 0000000..111ea36
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RiskEvaluator.java
+@@ -0,0 +1,7 @@
++package edu.example.studentperformance;
++
++/** Lo que necesita la aplicación: evaluar el riesgo de abandono (interfaz del patrón Adapter). */
++public interface RiskEvaluator {
++
++    RiskResult evaluate(RiskRequest request);
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RiskFacade.java b/backend/src/main/java/edu/example/studentperformance/RiskFacade.java
+new file mode 100644
+index 0000000..4dc2cfe
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RiskFacade.java
+@@ -0,0 +1,42 @@
++package edu.example.studentperformance;
++
++import org.springframework.stereotype.Service;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/**
++ * PATRÓN FACADE: un solo método para evaluar el riesgo de un estudiante.
++ * Por dentro busca el estudiante, reúne sus notas y llama al microservicio a través del adaptador.
++ */
++@Service
++public class RiskFacade {
++
++    private final StudentService studentService;
++    private final EnrollmentService enrollmentService;
++    private final RiskEvaluator riskEvaluator;
++
++    public RiskFacade(StudentService studentService, EnrollmentService enrollmentService,
++                      RiskEvaluator riskEvaluator) {
++        this.studentService = studentService;
++        this.enrollmentService = enrollmentService;
++        this.riskEvaluator = riskEvaluator;
++    }
++
++    public StudentRisk evaluateStudent(int studentId) {
++        // 1. Estudiante (404 si no existe)
++        Student student = studentService.getExistingStudent(studentId);
++
++        // 2. Solo las notas que existen: una matrícula sin nota no cuenta
++        List<Double> grades = new ArrayList<>();
++        for (Enrollment e : enrollmentService.history(studentId)) {
++            if (e.getGrade() != null) {
++                grades.add(e.getGrade());
++            }
++        }
++
++        // 3. El microservicio calcula el riesgo
++        RiskResult result = riskEvaluator.evaluate(new RiskRequest(student.getName(), grades, student.getStudyHours()));
++        return new StudentRisk(studentId, student.getName(), result.level(), result.score(), result.reasons());
++    }
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RiskRequest.java b/backend/src/main/java/edu/example/studentperformance/RiskRequest.java
+new file mode 100644
+index 0000000..9f3737d
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RiskRequest.java
+@@ -0,0 +1,7 @@
++package edu.example.studentperformance;
++
++import java.util.List;
++
++/** Datos para evaluar el riesgo, con los nombres de Java. */
++public record RiskRequest(String studentName, List<Double> grades, double studyHours) {
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RiskResult.java b/backend/src/main/java/edu/example/studentperformance/RiskResult.java
+new file mode 100644
+index 0000000..3a33a82
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RiskResult.java
+@@ -0,0 +1,7 @@
++package edu.example.studentperformance;
++
++import java.util.List;
++
++/** Resultado del riesgo, con los nombres de Java. */
++public record RiskResult(String level, double score, List<String> reasons) {
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RiskServiceAdapter.java b/backend/src/main/java/edu/example/studentperformance/RiskServiceAdapter.java
+new file mode 100644
+index 0000000..175689b
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RiskServiceAdapter.java
+@@ -0,0 +1,40 @@
++package edu.example.studentperformance;
++
++import org.springframework.stereotype.Component;
++
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++
++/**
++ * PATRÓN ADAPTER: la aplicación usa RiskEvaluator; por dentro traduce los nombres y llama al cliente Python.
++ *
++ *   Java                      Python
++ *   studentName           ->  alumno
++ *   grades                ->  notas
++ *   studyHours            ->  horas_semanales
++ *   level / score / reasons <- nivel / puntuacion / motivos
++ */
++@Component
++public class RiskServiceAdapter implements RiskEvaluator {
++
++    private final RiskServiceClient client;
++
++    public RiskServiceAdapter(RiskServiceClient client) {
++        this.client = client;
++    }
++
++    @Override
++    @SuppressWarnings("unchecked")
++    public RiskResult evaluate(RiskRequest request) {
++        Map<String, Object> pythonData = new HashMap<>();
++        pythonData.put("alumno", request.studentName());
++        pythonData.put("notas", request.grades());
++        pythonData.put("horas_semanales", request.studyHours());
++
++        Map<String, Object> answer = client.requestRisk(pythonData);
++        return new RiskResult((String) answer.get("nivel"),
++                ((Number) answer.get("puntuacion")).doubleValue(),
++                (List<String>) answer.get("motivos"));
++    }
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/RiskServiceClient.java b/backend/src/main/java/edu/example/studentperformance/RiskServiceClient.java
+new file mode 100644
+index 0000000..4931d11
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/RiskServiceClient.java
+@@ -0,0 +1,30 @@
++package edu.example.studentperformance;
++
++import org.springframework.stereotype.Component;
++import org.springframework.web.client.HttpClientErrorException;
++import org.springframework.web.client.RestClientException;
++import org.springframework.web.client.RestTemplate;
++
++import java.util.Map;
++
++/**
++ * Cliente del microservicio Python de riesgo (POST /riesgo). Trabaja con los nombres de Python
++ * (alumno, notas, horas_semanales...). El resto del backend lo usa a través de RiskServiceAdapter.
++ */
++@Component
++public class RiskServiceClient {
++
++    private final RestTemplate restTemplate = RestClients.create();
++    private final String url = AppConfig.getInstance().getRiskServiceUrl() + "/riesgo";   // Singleton
++
++    @SuppressWarnings("unchecked")
++    public Map<String, Object> requestRisk(Map<String, Object> pythonData) {
++        try {
++            return restTemplate.postForObject(url, pythonData, Map.class);
++        } catch (HttpClientErrorException e) {
++            throw new BadRequestException("El servicio de riesgo rechazó los datos: " + e.getResponseBodyAsString());
++        } catch (RestClientException e) {
++            throw new ServiceUnavailableException("El servicio de riesgo no está disponible");
++        }
++    }
++}
+diff --git a/backend/src/main/java/edu/example/studentperformance/StudentRisk.java b/backend/src/main/java/edu/example/studentperformance/StudentRisk.java
+new file mode 100644
+index 0000000..a65f980
+--- /dev/null
++++ b/backend/src/main/java/edu/example/studentperformance/StudentRisk.java
+@@ -0,0 +1,7 @@
++package edu.example.studentperformance;
++
++import java.util.List;
++
++/** Riesgo de abandono de un estudiante, tal y como se devuelve en la API. */
++public record StudentRisk(int studentId, String studentName, String level, double score, List<String> reasons) {
++}
+diff --git a/backend/src/test/java/edu/example/studentperformance/RiskFacadeTest.java b/backend/src/test/java/edu/example/studentperformance/RiskFacadeTest.java
+new file mode 100644
+index 0000000..d537efb
+--- /dev/null
++++ b/backend/src/test/java/edu/example/studentperformance/RiskFacadeTest.java
+@@ -0,0 +1,45 @@
++package edu.example.studentperformance;
++
++import org.junit.jupiter.api.Test;
++import org.mockito.ArgumentCaptor;
++
++import java.util.List;
++import java.util.Map;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.mockito.ArgumentMatchers.anyMap;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++/** Test UNITARIO: la funcionalidad en Java, con el microservicio simulado (sin Docker ni HTTP). */
++class RiskFacadeTest {
++
++    @Test
++    @SuppressWarnings("unchecked")
++    void riskIsCalculatedOnlyWithExistingGrades() {
++        // Arrange: Ana (5 h de estudio) tiene notas 3.5 y 6.2 y una matrícula sin nota
++        MockedServices app = new MockedServices();
++        app.history(app.enrollment(1, app.algoritmos, app.course2024, 3.0, 3.5),
++                app.enrollment(2, app.algoritmos, app.course2025, 6.0, 6.2),
++                app.enrollment(3, app.ingles, app.course2025, 2.0, null));
++        RiskServiceClient client = mock(RiskServiceClient.class);
++        when(client.requestRisk(anyMap())).thenReturn(
++                Map.of("nivel", "MEDIO", "puntuacion", 49.2, "motivos", List.of()));
++        RiskFacade facade = new RiskFacade(app.studentService, app.enrollmentService, new RiskServiceAdapter(client));
++
++        // Act
++        StudentRisk risk = facade.evaluateStudent(1);
++
++        // Assert: se envían solo las dos notas que existen y las horas del estudiante...
++        ArgumentCaptor<Map<String, Object>> sent = ArgumentCaptor.forClass(Map.class);
++        verify(client).requestRisk(sent.capture());
++        assertEquals("Ana", sent.getValue().get("alumno"));
++        assertEquals(List.of(3.5, 6.2), sent.getValue().get("notas"));
++        assertEquals(5.0, sent.getValue().get("horas_semanales"));
++        // ...y la respuesta llega traducida a Java
++        assertEquals(1, risk.studentId());
++        assertEquals("MEDIO", risk.level());
++        assertEquals(49.2, risk.score());
++    }
++}
+diff --git a/backend/src/test/java/edu/example/studentperformance/RiskServiceIntegrationTest.java b/backend/src/test/java/edu/example/studentperformance/RiskServiceIntegrationTest.java
+new file mode 100644
+index 0000000..330e8e8
+--- /dev/null
++++ b/backend/src/test/java/edu/example/studentperformance/RiskServiceIntegrationTest.java
+@@ -0,0 +1,28 @@
++package edu.example.studentperformance;
++
++import org.junit.jupiter.api.Test;
++
++import java.util.List;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++/**
++ * Test de INTEGRACIÓN: Java hablando con el microservicio Python de verdad.
++ * Antes hay que levantarlo:  docker compose up -d risk-service
++ */
++class RiskServiceIntegrationTest {
++
++    @Test
++    void javaGetsTheRiskFromThePythonService() {
++        // Arrange: adaptador y cliente reales (petición HTTP de verdad)
++        RiskEvaluator evaluator = new RiskServiceAdapter(new RiskServiceClient());
++
++        // Act: media 6,03 y 10 h -> 100 - 7 × 6,033 - 1,5 × 10 = 42,8
++        RiskResult result = evaluator.evaluate(new RiskRequest("Ana", List.of(3.5, 6.2, 8.4), 10));
++
++        // Assert
++        assertEquals("MEDIO", result.level());
++        assertEquals(42.8, result.score());
++        assertEquals(List.of(), result.reasons());
++    }
++}
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 0cf56e0..4576707 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -29,6 +29,11 @@ services:
+     ports:
+       - "8001:8001"
+ 
++  risk-service:                 # microservicio dado en el examen
++    build: ./risk-service
++    ports:
++      - "8003:8003"
++
+   backend:
+     build: ./backend
+     environment:              # valores que lee AppConfig (Singleton)
+@@ -41,6 +46,8 @@ services:
+       PREDICTION_SERVICE_PORT: 8000
+       REPORT_SERVICE_HOST: report-service
+       REPORT_SERVICE_PORT: 8001
++      RISK_SERVICE_HOST: risk-service
++      RISK_SERVICE_PORT: 8003
+     ports:
+       - "8080:8080"
+     depends_on:
+@@ -50,6 +57,8 @@ services:
+         condition: service_started
+       report-service:
+         condition: service_started
++      risk-service:
++        condition: service_started
+ 
+   frontend:
+     build: ./frontend
+@@ -66,6 +75,9 @@ services:
+     volumes:
+       - ./backend:/app
+       - maven-cache:/root/.m2      # las dependencias de Maven se descargan una sola vez
++    environment:                 # para el test de integración: así encuentra el servicio en Docker
++      RISK_SERVICE_HOST: risk-service
++      RISK_SERVICE_PORT: 8003
+     command: mvn -B test
+     profiles: [tests]
+ 
