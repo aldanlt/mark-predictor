@@ -3,7 +3,9 @@ WORKDIR /build
 COPY pom.xml .
 RUN mvn -B -q dependency:go-offline
 COPY src ./src
-RUN mvn -B package
+# Los tests NO se pasan aquí: el de integración necesita los microservicios, que no existen durante el build.
+# Se pasan con: docker compose run --rm java-test
+RUN mvn -B package -DskipTests
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
